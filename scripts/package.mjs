@@ -1,4 +1,5 @@
 // Builds "Stash Goblin.app" into dist/. Run it with: npm run package
+// If that copy is open, build the new one somewhere else: npm run package -- dist/new
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { packager } from '@electron/packager';
@@ -6,7 +7,7 @@ import { packager } from '@electron/packager';
 const why = 'Stash Goblin shows the assets in the folders you add to your library.';
 const [folder] = await packager({
   dir: '.',
-  out: 'dist',
+  out: process.argv[2] ?? 'dist',
   overwrite: true,
   platform: 'darwin',
   arch: process.arch,
