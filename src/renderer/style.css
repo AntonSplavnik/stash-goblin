@@ -143,7 +143,9 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 .message.busy { animation: pulse 1.2s ease-in-out infinite; }
 .controls { padding: 10px 16px 0; display: flex; flex-direction: column; gap: 10px; }
 .animation { display: flex; flex-direction: column; gap: 8px; }
-.animation > select { align-self: stretch; }
+.clips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 104px; overflow-y: auto; }
+.clips .chip { max-width: 100%; }
+.clips .label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .transport { display: flex; align-items: center; gap: 10px; }
 .transport input { flex: 1; }
 .transport .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--soft); white-space: nowrap; }

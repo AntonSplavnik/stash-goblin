@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Asset } from '../../shared/types.ts';
 import { choice, h, number, remembered, toggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
+import { firstClip, isStill } from './clips.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
 import { type Look, LOOKS, Rig } from './rig.ts';
 import { Stage } from './stage.ts';
@@ -15,6 +16,7 @@ type Shading = (typeof SHADING)[number];
 const keepInPlace = remembered('keepInPlace', true);
 const showGrid = remembered('showGrid', true);
 const speedSetting = remembered('speed', 1);
+const loopSetting = remembered('loopAnimation', true);
 const lookSetting = remembered<Look>('look', 'Character');
 
 /** Orbit, zoom and pan around a model, and play its animations. */
@@ -25,7 +27,7 @@ export class ModelView implements View {
   private stage: Stage;
   private controls: OrbitControls;
   private player: Transport;
-  private clips = h('select', { title: 'Animation clip', aria: { label: 'Animation clip' } });
+  private clips = h('div', { class: 'clips', role: 'group', aria: { label: 'Animations' } });
   private rig: Rig | null = null;
   private shading: Shading = 'Textured';
   private originals = new Map<Mesh, Material | Material[]>();
@@ -51,13 +53,17 @@ export class ModelView implements View {
     const speed = h('select', { title: 'Speed', aria: { label: 'Speed' } });
     for (const s of [0.25, 0.5, 1, 1.5, 2]) speed.append(h('option', { value: String(s), selected: s === speedSetting.get() }, `${s}×`));
     speed.onchange = () => speedSetting.set(Number(speed.value));
-    this.player = new Transport(speed);
+    const loop = toggle('Loop', 'Repeat the animation. When off, it plays once and stops.', loopSetting.get(), (on) => loopSetting.set(on));
+    this.player = new Transport(speed, loop);
+    this.player.onPlay = (playing) => {
+      // Pressing play at the end means "again".
+      if (playing && this.rig && this.rig.time >= this.rig.duration) this.seek(0);
+    };
     this.player.onSeek = (time) => {
       this.player.setPlaying(false);
       this.seek(time);
     };
     this.transport = h('div', { class: 'animation' }, this.clips, this.player.element);
-    this.clips.onchange = () => this.play(Number(this.clips.value));
   }
 
   async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
@@ -73,16 +79,16 @@ export class ModelView implements View {
     this.shade();
 
     const { clips } = model;
-    this.clips.replaceChildren(...clips.map((clip, i) => h('option', { value: String(i) }, clip.name || `Clip ${i + 1}`)));
+    this.clips.replaceChildren(...clips.map((clip, i) => {
+      const length = isStill(clip) ? 'pose' : `${clip.duration.toFixed(clip.duration < 10 ? 1 : 0)}s`;
+      const button = h('button', { class: 'chip', title: clip.name }, h('span', { class: 'label' }, clip.name || `Clip ${i + 1}`), h('span', { class: 'count' }, length));
+      button.onclick = () => this.play(i);
+      return button;
+    }));
     this.clips.hidden = clips.length < 2;
     this.transport.hidden = !clips.length;
-    if (clips.length) {
-      const idle = clips.findIndex((c) => /idle/i.test(c.name));
-      this.clips.value = String(Math.max(0, idle));
-      this.play(Math.max(0, idle));
-    } else {
-      this.frame();
-    }
+    if (clips.length) this.play(firstClip(clips));
+    else this.frame();
     this.controls.enabled = true;
     this.buildTools();
 
@@ -150,8 +156,10 @@ export class ModelView implements View {
     this.last = now;
     if (!rig) return;
     if (player.isPlaying && rig.duration > 0) {
-      const time = (rig.time + step * speedSetting.get()) % rig.duration;
-      this.seek(time);
+      const time = rig.time + step * speedSetting.get();
+      const ended = time >= rig.duration && !loopSetting.get();
+      this.seek(ended ? rig.duration : time % rig.duration);
+      if (ended) player.setPlaying(false);
     }
     this.controls.autoRotate = this.spinning;
     this.controls.update(step);
@@ -173,7 +181,10 @@ export class ModelView implements View {
     this.rig.play(index);
     this.frame();
     this.seek(0);
-    this.player.setPlaying(this.rig.duration > 0);
+    this.player.setPlaying(!!this.rig.clip && !isStill(this.rig.clip));
+    [...this.clips.children].forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
+    // The list is still hidden while a model loads, so wait until it has a size.
+    requestAnimationFrame(() => this.clips.children[index]?.scrollIntoView({ block: 'nearest' }));
     this.buildTools();
   }
 
