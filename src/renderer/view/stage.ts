@@ -1,0 +1,99 @@
+import {
+  type Box3, DirectionalLight, GridHelper, Group, HemisphereLight, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
+  PMREMGenerator, Scene, ShadowMaterial, Vector3, type WebGLRenderer,
+} from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const VIEW = new Vector3(0.62, 0.38, 1).normalize();
+
+/** The studio a model stands in: light, floor and camera, scaled to fit whatever is placed there. */
+export class Stage {
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(32, 1, 0.1, 100);
+  readonly holder = new Group();
+  readonly target = new Vector3();
+  private floor = new Group();
+  private grid: GridHelper | null = null;
+  private shadow: Mesh;
+  private sun = new DirectionalLight(0xffffff, 2);
+
+  constructor(renderer: WebGLRenderer) {
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    const pmrem = new PMREMGenerator(renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.75;
+    pmrem.dispose();
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 5;
+    this.shadow = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ opacity: 0.28 }));
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.receiveShadow = true;
+    this.floor.add(this.shadow);
+    this.scene.add(this.holder, this.floor, this.sun, this.sun.target, new HemisphereLight(0xffffff, 0x6b7066, 0.5));
+  }
+
+  /** Scales the floor and light to the model, and points the camera at it. */
+  fit(box: Box3, aspect: number, margin = 1.12): void {
+    const center = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const radius = Math.max(size.length() / 2, 1e-5);
+
+    this.sun.position.copy(center).add(new Vector3(0.5, 1.1, 0.75).normalize().multiplyScalar(radius * 4));
+    this.sun.target.position.copy(center);
+    const lens = this.sun.shadow.camera;
+    lens.left = lens.bottom = -radius * 1.5;
+    lens.right = lens.top = radius * 1.5;
+    lens.near = radius * 0.5;
+    lens.far = radius * 8;
+    lens.updateProjectionMatrix();
+    this.sun.shadow.normalBias = radius * 0.004;
+
+    this.floor.position.set(center.x, box.min.y - radius * 0.001, center.z);
+    this.shadow.scale.setScalar(radius * 8);
+    this.drawGrid(radius);
+
+    this.target.copy(center);
+    this.camera.aspect = aspect;
+    this.camera.near = radius / 100;
+    this.camera.far = radius * 60;
+    this.camera.position.copy(center).addScaledVector(VIEW, this.distance(size, margin));
+    this.camera.lookAt(center);
+    this.camera.updateProjectionMatrix();
+  }
+
+  showFloor(grid: boolean, shadow: boolean): void {
+    if (this.grid) this.grid.visible = grid;
+    this.shadow.visible = shadow;
+  }
+
+  /** The closest distance at which every corner of the box is still in view. */
+  private distance(size: Vector3, margin: number): number {
+    const back = VIEW;
+    const right = new Vector3(0, 1, 0).cross(back).normalize();
+    const up = back.clone().cross(right);
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360) / margin;
+    let distance = 0;
+    const corner = new Vector3();
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).multiply(size);
+      const reach = Math.max(Math.abs(corner.dot(up)) / tan, Math.abs(corner.dot(right)) / (tan * this.camera.aspect));
+      distance = Math.max(distance, reach + corner.dot(back));
+    }
+    return Math.max(distance, size.length() * 0.3, 1e-4);
+  }
+
+  private drawGrid(radius: number): void {
+    const visible = this.grid?.visible ?? true;
+    if (this.grid) {
+      this.grid.geometry.dispose();
+      this.grid.removeFromParent();
+    }
+    const cell = 10 ** Math.floor(Math.log10(radius * 1.2));
+    const cells = Math.ceil((radius * 5) / cell) * 2;
+    this.grid = new GridHelper(cell * cells, cells, 0x5d645a, 0x343934);
+    this.grid.visible = visible;
+    this.floor.add(this.grid);
+  }
+}
