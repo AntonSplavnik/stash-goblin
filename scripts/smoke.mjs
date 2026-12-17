@@ -1,0 +1,48 @@
+// Opens the app on real folders with a throwaway library, previews one asset of each
+// type and saves screenshots. Usage: npm run smoke -- <folder> [<folder>…]
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron } from 'playwright-core';
+import electron from 'electron';
+
+const folders = process.argv.slice(2).map((f) => resolve(f));
+if (!folders.length) {
+  console.error('Usage: npm run smoke -- <folder> [<folder>…]');
+  process.exit(2);
+}
+const data = await mkdtemp(join(tmpdir(), 'stash-goblin-smoke-'));
+const shots = process.env.SMOKE_SHOTS ?? data;
+const app = await _electron.launch({
+  executablePath: electron,
+  args: ['.'],
+  env: { ...process.env, STASH_GOBLIN_DATA: data, STASH_GOBLIN_ROOTS: folders.join(':') },
+});
+const problems = [];
+try {
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => problems.push(String(e)));
+  await page.locator('.card').first().waitFor({ timeout: 60_000 });
+  await page.locator('.scanning').waitFor({ state: 'detached', timeout: 300_000 });
+  for (const kind of ['model', 'animation', 'texture', 'audio']) {
+    const row = page.locator(`nav .row[data-kind=${kind}]`);
+    const count = await row.locator('.count').textContent();
+    await row.click();
+    if (count === '0') {
+      console.log(`${kind}: none in these folders`);
+      continue;
+    }
+    await page.locator('.card').first().click();
+    await page.locator('#viewer .facts', { hasText: '·' }).waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const message = await page.locator('.message').textContent();
+    if (message) problems.push(`${kind}: ${message}`);
+    console.log(`${kind}: ${count} found, showing ${await page.locator('#viewer h1').textContent()} (${await page.locator('.facts').textContent()})`);
+    await page.screenshot({ path: join(shots, `smoke-${kind}.png`) });
+  }
+} finally {
+  await app.close();
+  if (shots !== data) await rm(data, { recursive: true, force: true });
+}
+console.log(problems.length ? `Problems:\n${problems.join('\n')}` : `No problems. Screenshots are in ${shots}`);
+process.exit(problems.length ? 1 : 0);
