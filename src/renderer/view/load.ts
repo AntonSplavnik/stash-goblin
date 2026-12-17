@@ -1,5 +1,5 @@
 import {
-  type AnimationClip, Box3, BufferGeometry, Color, type Group, type Light, LoadingManager, type Material, Mesh, MeshBasicMaterial,
+  type AnimationClip, Box3, BufferGeometry, Color, type Group, type Light, Loader, LoadingManager, type Material, Mesh, MeshBasicMaterial,
   type MeshPhongMaterial, MeshStandardMaterial, Object3D, SRGBColorSpace, Texture, Vector3, type WebGLRenderer,
 } from 'three';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
@@ -16,9 +16,10 @@ import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { TDSLoader } from 'three/addons/loaders/TDSLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+import { TIFFLoader } from 'three/addons/loaders/TIFFLoader.js';
 import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { extOf, QUICKLOOK } from '../../shared/formats.ts';
+import { extOf, PICTURE_ONLY } from '../../shared/formats.ts';
 
 export interface LoadedModel {
   root: Object3D;
@@ -150,6 +151,46 @@ function zUp<T extends Object3D>(object: T): Object3D {
   return holder;
 }
 
+/**
+ * Models often name a .tga or .tif while the pack ships a .png, which the app finds and
+ * sends instead. So this looks at what arrived rather than at the name.
+ */
+class LooseTextureLoader extends Loader<Texture> {
+  override load(name: string, onLoad?: (texture: Texture) => void, _onProgress?: unknown, onError?: (e: unknown) => void): Texture {
+    const texture = new Texture();
+    const url = this.manager.resolveURL(this.path + name);
+    this.manager.itemStart(url);
+    this.read(url, texture)
+      .then(() => {
+        texture.needsUpdate = true;
+        onLoad?.(texture);
+      })
+      .catch((e) => {
+        this.manager.itemError(url);
+        onError?.(e);
+      })
+      .finally(() => this.manager.itemEnd(url));
+    return texture;
+  }
+
+  private async read(url: string, texture: Texture): Promise<void> {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('missing');
+    if (response.headers.get('content-type')?.startsWith('image/')) {
+      texture.image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+      texture.flipY = false;
+      return;
+    }
+    const data = await response.arrayBuffer();
+    const magic = new DataView(data).getUint16(0);
+    const isTiff = magic === 0x4949 || magic === 0x4d4d;
+    const { data: pixels, width, height } = (isTiff ? new TIFFLoader().parse(data) : new TGALoader().parse(data)) as {
+      data: Uint8Array; width: number; height: number;
+    };
+    texture.image = new ImageData(new Uint8ClampedArray(pixels), width, height);
+  }
+}
+
 /** Counts textures in flight, since most loaders return before theirs have arrived. */
 class TextureTracker {
   readonly manager = new LoadingManager();
@@ -159,13 +200,13 @@ class TextureTracker {
 
   constructor() {
     const { manager } = this;
-    manager.addHandler(/\.tga$/i, new TGALoader(manager));
+    manager.addHandler(/\.(tga|tiff?)$/i, new LooseTextureLoader(manager));
     manager.addHandler(/\.dds$/i, new DDSLoader(manager));
     manager.setURLModifier((url) => {
       if (!url.startsWith('stash://asset/')) return url;
       // Names come straight from the model, so they may hold characters that mean something in a URL.
       const safe = url.replace(/#/g, '%23').replace(/\?/g, '%3F');
-      return QUICKLOOK.has(extOf(safe)) ? safe.replace('stash://asset/', 'stash://quicklook/') : safe;
+      return PICTURE_ONLY.has(extOf(safe)) ? safe.replace('stash://asset/', 'stash://picture/') : safe;
     });
     const { itemStart, itemEnd, itemError } = manager;
     manager.itemStart = (url) => {
