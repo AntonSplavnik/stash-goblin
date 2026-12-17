@@ -39,6 +39,15 @@ try {
     if (message) problems.push(`${kind}: ${message}`);
     console.log(`${kind}: ${count} found, showing ${await page.locator('#viewer h1').textContent()} (${await page.locator('.facts').textContent()})`);
     await page.screenshot({ path: join(shots, `smoke-${kind}.png`) });
+    if (kind === 'audio') continue;
+    if (kind === 'animation') await page.keyboard.press('Space');
+    const screen = page.locator('.screen');
+    await page.waitForTimeout(300);
+    const before = await screen.screenshot();
+    await screen.hover();
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(500);
+    if (before.equals(await screen.screenshot())) problems.push(`${kind}: scrolling doesn't zoom`);
   }
 } finally {
   await app.close();

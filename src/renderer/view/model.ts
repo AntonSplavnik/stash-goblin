@@ -44,6 +44,8 @@ export class ModelView implements View {
     this.controls.zoomToCursor = true;
     this.controls.autoRotateSpeed = 2.5;
     this.controls.enabled = false;
+    // Zooming moves the camera straight away, outside tick(), so listen for it too.
+    this.controls.addEventListener('change', () => (this.dirty = true));
 
     const speed = h('select', { title: 'Speed', aria: { label: 'Speed' } });
     for (const s of [0.25, 0.5, 1, 1.5, 2]) speed.append(h('option', { value: String(s), selected: s === speedSetting.get() }, `${s}×`));
@@ -151,7 +153,7 @@ export class ModelView implements View {
       this.seek(time);
     }
     this.controls.autoRotate = this.spinning;
-    if (this.controls.update(step)) this.dirty = true;
+    this.controls.update(step);
     if (!this.dirty) return;
     this.dirty = false;
     this.renderer.render(this.stage.scene, this.stage.camera);
