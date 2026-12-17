@@ -13,8 +13,8 @@ export const KIND_BY_EXT = new Map<string, Kind>([
   ...AUDIO.map((e) => [e, 'audio'] as const),
 ]);
 
-/** Formats we can't decode ourselves, so macOS Quick Look draws them for us. */
-export const QUICKLOOK = new Set(['psd', 'tif', 'tiff', 'heic', 'blend']);
+/** Formats the pages can't decode, so the main process sends them a finished picture instead. */
+export const PICTURE_ONLY = new Set(['psd', 'heic', 'blend']);
 
 /** Image formats a model may refer to as a texture. */
 export const TEXTURE_EXTS = new Set(TEXTURES);
@@ -25,6 +25,6 @@ export function extOf(name: string): string {
 }
 
 /** Builds the URL under which the app serves a file. `via` picks how it is served. */
-export function assetUrl(path: string, via: 'asset' | 'quicklook' = 'asset'): string {
+export function assetUrl(path: string, via: 'asset' | 'picture' = 'asset'): string {
   return `stash://${via}${path.split('/').map(encodeURIComponent).join('/')}`;
 }

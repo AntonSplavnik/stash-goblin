@@ -3,7 +3,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
 import { Readable } from 'node:stream';
 import { nativeImage, protocol } from 'electron';
-import { extOf, QUICKLOOK } from '../shared/formats.ts';
+import { extOf } from '../shared/formats.ts';
+import { readBlendPreview } from './blend.ts';
 import type { Library } from './library.ts';
 import type { Thumbnailer } from './thumbs.ts';
 
@@ -30,7 +31,8 @@ const CSP = [
   "font-src 'self'",
 ].join('; ');
 
-const QUICKLOOK_SIZE = 2048;
+const PICTURE_SIZE = 2048;
+const BROWSER_IMAGES = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg', 'avif', 'ico']);
 
 export function registerScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -42,7 +44,7 @@ export function registerScheme(): void {
  * Serves everything the pages load:
  *   stash://app/…        the interface itself
  *   stash://asset/…      a file inside a library folder
- *   stash://quicklook/…  the same, drawn as a PNG by macOS
+ *   stash://picture/…    the same, turned into a PNG first
  *   stash://thumb/<key>  a cached thumbnail
  */
 export function serve(library: Library, thumbs: Thumbnailer, uiDir: string): void {
@@ -56,11 +58,12 @@ export function serve(library: Library, thumbs: Thumbnailer, uiDir: string): voi
         case 'thumb':
           return respond(await readFile(thumbs.file(path.slice(1))), 'image/webp', true);
         case 'asset':
-        case 'quicklook': {
+        case 'picture': {
           const file = await locate(library, path);
           if (!file) return status(404);
-          const draw = url.host === 'quicklook' || (file !== path && QUICKLOOK.has(extOf(file)));
-          return draw ? await quickLook(file) : await stream(file, request.headers.get('range'));
+          // A model may ask for a PNG when the pack only has, say, the PSD it was made from.
+          const convert = file !== path && BROWSER_IMAGES.has(extOf(path)) && !BROWSER_IMAGES.has(extOf(file));
+          return url.host === 'picture' || convert ? await picture(file) : await stream(file, request.headers.get('range'));
         }
       }
     } catch (e) {
@@ -82,8 +85,22 @@ async function serveUi(file: string): Promise<Response> {
   return response;
 }
 
-async function quickLook(file: string): Promise<Response> {
-  const image = await nativeImage.createThumbnailFromPath(file, { width: QUICKLOOK_SIZE, height: QUICKLOOK_SIZE });
+async function picture(file: string): Promise<Response> {
+  if (extOf(file) === 'blend') {
+    const preview = await readBlendPreview(file);
+    if (!preview) return status(404);
+    const { width, height, pixels } = preview;
+    // Electron wants blue first and colours already multiplied by alpha.
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3] / 255;
+      const red = pixels[i];
+      pixels[i] = pixels[i + 2] * alpha;
+      pixels[i + 1] *= alpha;
+      pixels[i + 2] = red * alpha;
+    }
+    return respond(nativeImage.createFromBitmap(pixels, { width, height }).toPNG(), 'image/png');
+  }
+  const image = await nativeImage.createThumbnailFromPath(file, { width: PICTURE_SIZE, height: PICTURE_SIZE });
   return respond(image.toPNG(), 'image/png');
 }
 
