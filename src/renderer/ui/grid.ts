@@ -5,7 +5,7 @@ const GAP = 10;
 const PADDING = 16;
 /** Room above the first row for its focus ring. */
 const TOP = 2;
-const LABEL_HEIGHT = 48;
+const LABEL_HEIGHT = 52;
 const LIST_ROW = 34;
 /** Card widths for the size slider. Below the smallest card, the grid turns into a list. */
 export const SMALLEST_CARD = 84;
@@ -44,7 +44,7 @@ export class Grid {
 
   constructor(cellWidth: number) {
     this.cellWidth = cellWidth;
-    this.element = h('div', { class: 'grid', tabIndex: 0, role: 'listbox', aria: { label: 'Assets' } }, this.sheet);
+    this.element = h('div', { class: 'grid', tabIndex: 0, role: 'listbox', aria: { label: 'Files' } }, this.sheet);
     this.element.addEventListener('scroll', () => this.schedule(), { passive: true });
     this.element.addEventListener('keydown', (e) => this.key(e));
     new ResizeObserver(() => this.layout()).observe(this.element);
@@ -78,6 +78,7 @@ export class Grid {
     if (index < 0 || index >= this.ids.length) return;
     this.selected = index;
     this.selectedId = this.ids[index];
+    this.element.setAttribute('aria-activedescendant', `file-${this.selectedId}`);
     this.reveal();
     this.draw();
     const asset = this.assets.get(this.selectedId);
@@ -133,6 +134,7 @@ export class Grid {
       if (!card) {
         card = this.spare.pop() ?? this.build();
         card.id = id;
+        card.element.id = `file-${id}`;
         card.state = '';
         this.cards.set(id, card);
         this.sheet.append(card.element);
@@ -213,6 +215,7 @@ export class Grid {
     card.name.textContent = asset.name.slice(0, asset.name.length - asset.ext.length - 1).replace(/[_\-.]/g, '$&\u200b');
     card.ext.textContent = asset.ext;
     card.info.textContent = asset.info;
+    card.element.classList.toggle('failed', asset.thumb === THUMB_FAILED);
     card.folder.textContent = asset.path.split('/').slice(-3, -1).join('/');
     card.bytes.textContent = fileSize(asset.size);
     if (asset.thumb === THUMB_READY) {
