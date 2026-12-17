@@ -22,6 +22,8 @@ export class Viewer {
     class: 'screen', role: 'application', tabIndex: 0,
     aria: { label: 'Preview. Arrow keys turn or move it, plus and minus zoom.' },
   });
+  /** The preview and any panel that opens over it. */
+  private stage = h('div', { class: 'stage' }, this.screen);
   private message = h('div', { class: 'message', role: 'status' });
   private controls = h('div', { class: 'controls' });
   private facts = h('p', { class: 'facts' });
@@ -44,7 +46,7 @@ export class Viewer {
     this.screen.onkeydown = (e) => this.move(e);
     parent.append(
       h('header', { class: 'title' }, this.name, this.path),
-      this.screen, this.controls, h('footer', {}, this.facts, this.warning, this.actions),
+      this.stage, this.controls, h('footer', {}, this.facts, this.warning, this.actions),
     );
     new ResizeObserver(() => this.resize()).observe(this.screen);
     const loop = (now: number) => {
@@ -153,6 +155,7 @@ export class Viewer {
     this.sounds.canvas.hidden = !drawsSound;
     this.screen.classList.toggle('empty', true);
     this.controls.hidden = true;
+    this.stage.replaceChildren(this.screen, ...(view?.panel ? [view.panel] : []));
     this.controls.replaceChildren(...(view ? [view.transport ?? '', view.tools] : []));
     this.resize();
   }

@@ -168,7 +168,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return showHelp();
   }
-  if (target.closest('input[type=search], select, .tree, dialog') || (e.key === ' ' && target.closest('button'))) return;
+  if (target.closest('input[type=search], select, .tree, dialog, .painter') || (e.key === ' ' && target.closest('button'))) return;
   if (viewer.key(e.key)) e.preventDefault();
 });
 

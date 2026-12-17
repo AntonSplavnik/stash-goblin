@@ -1,10 +1,12 @@
-import { type Material, type Mesh, type Object3D, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { Asset } from '../../shared/types.ts';
+import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
 import { choice, h, number, plural, remembered, toggle } from '../ui/dom.ts';
+import { PainterPanel } from '../ui/painter.ts';
 import { Transport } from '../ui/transport.ts';
 import { firstClip, isStill } from './clips.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
+import { Paint } from './paint.ts';
 import { type Look, LOOKS, Rig } from './rig.ts';
 import { Stage } from './stage.ts';
 import { assetUrl } from '../../shared/formats.ts';
@@ -26,6 +28,12 @@ const lookSetting = remembered<Look>('look', 'Character');
 export class ModelView implements View {
   readonly tools = h('div', { class: 'tools' });
   readonly transport: HTMLElement;
+  readonly panel: HTMLElement;
+  private painter = new PainterPanel();
+  private paint: Paint | null = null;
+  private asset: Asset | null = null;
+  private chosen: ChosenLook = PLAIN_LOOK;
+  private outline: BoxHelper | null = null;
   private renderer: WebGLRenderer;
   private stage: Stage;
   private controls: OrbitControls;
@@ -40,6 +48,7 @@ export class ModelView implements View {
   private last = 0;
   private followed = 0;
   private dirty = true;
+  private refit = false;
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -66,6 +75,17 @@ export class ModelView implements View {
       this.player.setPlaying(false);
       this.seek(time);
     };
+    this.panel = this.painter.element;
+    this.painter.onChange = (look) => this.choose(look);
+    this.painter.onPart = (part) => this.outlinePart(part);
+    this.painter.onClose = () => this.closePainter();
+    let pressed = { x: 0, y: 0 };
+    const canvas = renderer.domElement;
+    canvas.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, y: e.clientY }));
+    canvas.addEventListener('pointerup', (e) => {
+      // A press that travelled was for turning the model, not for picking a part.
+      if (this.painter.isOpen && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 4) this.pickPart(e);
+    });
     this.transport = h('div', { class: 'animation' }, this.clips, this.player.element);
   }
 
@@ -75,8 +95,20 @@ export class ModelView implements View {
       disposeModel(model.root);
       return null;
     }
+    // Dressing a row of models goes faster when the panel stays open between them.
+    const painting = this.painter.isOpen;
     this.clear();
     const rig = (this.rig = new Rig(model, lookSetting.get()));
+    this.asset = asset;
+    this.chosen = asset.look ?? PLAIN_LOOK;
+    this.paint = new Paint(model.root, asset.ext, this.renderer);
+    const facts = describeModel(model.root, rig.poseBounds());
+    rig.setTurn(this.chosen.turn);
+    await this.paint.apply(this.chosen);
+    if (!current()) {
+      this.clear();
+      return null;
+    }
     rig.holdInPlace(keepInPlace.get());
     rig.addTo(this.stage.holder);
     this.shade();
@@ -94,8 +126,8 @@ export class ModelView implements View {
     else this.frame();
     this.controls.enabled = true;
     this.buildTools();
+    if (painting && !model.bonesOnly) this.openPainter();
 
-    const facts = describeModel(model.root, rig.bounds());
     const list: string[] = [];
     if (!model.bonesOnly) {
       list.push(
@@ -105,7 +137,7 @@ export class ModelView implements View {
     }
     if (facts.bones) list.push(plural(facts.bones, 'bone'));
     if (clips.length) list.push(plural(clips.length, 'clip'));
-    const { missing } = model;
+    const missing = [...model.missing, ...this.paint.missing];
     return {
       facts: list,
       warning: missing.length ? `Can’t find ${plural(missing.length, 'texture')}: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` : '',
@@ -115,8 +147,11 @@ export class ModelView implements View {
   clear(): void {
     this.controls.enabled = false;
     this.player.setPlaying(false);
+    this.closePainter();
     if (!this.rig) return;
     this.restore();
+    this.paint?.dispose();
+    this.paint = null;
     this.rig.dispose();
     disposeModel(this.rig.model.root);
     this.rig = null;
@@ -172,6 +207,9 @@ export class ModelView implements View {
     this.stage.camera.aspect = width / Math.max(1, height);
     this.stage.camera.updateProjectionMatrix();
     this.dirty = true;
+    if (!this.refit) return;
+    this.refit = false;
+    this.frame();
   }
 
   tick(now: number): void {
@@ -189,7 +227,61 @@ export class ModelView implements View {
     this.controls.update(step);
     if (!this.dirty) return;
     this.dirty = false;
+    this.outline?.update();
     this.renderer.render(this.stage.scene, this.stage.camera);
+  }
+
+  /** Shows a new look straight away and remembers it for next time. */
+  private async choose(look: ChosenLook): Promise<void> {
+    const { rig, paint, asset } = this;
+    if (!rig || !paint || !asset) return;
+    const turned = look.turn !== this.chosen.turn;
+    this.chosen = look;
+    window.stash.setLook(asset.id, look);
+    if (turned) {
+      rig.setTurn(look.turn);
+      this.frame();
+    }
+    this.restore();
+    await paint.apply(look);
+    // Something else may have been chosen while the image was loading.
+    if (this.paint === paint && this.chosen === look) this.shade();
+  }
+
+  private openPainter(): void {
+    const { asset, paint } = this;
+    if (!asset || !paint) return;
+    this.painter.open(asset, this.chosen, paint.parts.map((part, i) => part.name || `Part ${i + 1}`));
+    this.buildTools();
+    // The panel takes some of the width, so fit the model into what's left once that's known.
+    this.refit = true;
+  }
+
+  private closePainter(): void {
+    if (!this.painter.isOpen) return;
+    this.painter.close();
+    this.outlinePart('*');
+    this.buildTools();
+  }
+
+  private outlinePart(part: string): void {
+    this.outline?.removeFromParent();
+    this.outline?.dispose();
+    this.outline = null;
+    const mesh = part === '*' ? undefined : this.paint?.parts[Number(part)];
+    if (mesh) this.stage.scene.add((this.outline = new BoxHelper(mesh, 0xa5cf63)));
+    this.dirty = true;
+  }
+
+  private pickPart(e: PointerEvent): void {
+    const { paint } = this;
+    if (!paint) return;
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const at = new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
+    const ray = new Raycaster();
+    ray.setFromCamera(at, this.stage.camera);
+    const hit = ray.intersectObjects(paint.parts, false)[0];
+    this.painter.choosePart(hit && paint.parts.length > 1 ? String(paint.parts.indexOf(hit.object as Mesh)) : '*');
   }
 
   private seek(time: number): void {
@@ -251,6 +343,16 @@ export class ModelView implements View {
       }),
       toggle('Spin', 'Turn the model slowly', this.spinning, (on) => (this.spinning = on)),
     );
+    const upright = h('button', { class: 'toggle', title: 'Turn a model that was saved lying down. Each click turns it 90° more.' }, 'Stand upright');
+    upright.onclick = () => {
+      const look = { ...this.chosen, turn: (this.chosen.turn + 1) % 4 };
+      this.painter.setLook(look);
+      this.choose(look);
+    };
+    tools.push(upright);
+    if (!rig.model.bonesOnly) {
+      tools.push(toggle('Textures', 'Put images on a model that came without them', this.painter.isOpen, (on) => (on ? this.openPainter() : this.closePainter())));
+    }
     const reset = h('button', { class: 'toggle', title: 'Fit the whole model in view (F)' }, 'Reset view');
     reset.onclick = () => this.frame();
     tools.push(reset);

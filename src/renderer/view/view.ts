@@ -12,6 +12,8 @@ export interface View {
   readonly tools: HTMLElement;
   /** Playback controls, if this kind of asset has any. */
   readonly transport?: HTMLElement;
+  /** A panel that opens over the side of the preview. */
+  readonly panel?: HTMLElement;
   /** Loads and shows an asset. Returns null if `current` says the user has already moved on. */
   show(asset: Asset, current: () => boolean): Promise<Shown | null>;
   clear(): void;

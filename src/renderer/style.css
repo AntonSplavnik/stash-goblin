@@ -176,7 +176,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 /* The grid may shorten a long name, so this is where it's shown in full */
 .title h1 { font-weight: 600; line-height: 18px; overflow-wrap: anywhere; user-select: text; }
 .path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--faint); direction: rtl; text-align: left; user-select: text; }
-.screen { flex: 1; min-height: 0; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 35%, #2c302f, #1a1d1d 75%); }
+.stage { flex: 1; min-height: 0; display: flex; position: relative; }
+.screen { flex: 1; min-width: 0; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 35%, #2c302f, #1a1d1d 75%); }
 .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .screen canvas.waveform { left: 24px; right: 24px; width: calc(100% - 48px); }
 .screen.empty canvas { visibility: hidden; }
@@ -216,6 +217,21 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 .warning:empty { display: none; }
 
 @keyframes pulse { 50% { opacity: 0.45; } }
+/* Texture picker */
+.painter { width: min(264px, 60%); flex: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 8px 12px 12px; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+#viewer .painter header { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 28px; padding: 0; }
+.painter h2 { font-weight: 600; }
+.painter p { font-size: 12px; color: var(--soft); text-wrap: pretty; }
+.painter .clips, .painter .search { flex: none; }
+.swatches { flex: 1 0 180px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); align-content: start; gap: 8px; overflow-y: auto; }
+.swatches p { grid-column: 1 / -1; }
+.swatch { display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: start; }
+.swatch .shot { width: 100%; aspect-ratio: 1; background: var(--ground); }
+.swatch:hover .shot { background: var(--raised); }
+.swatch .label { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--soft); }
+.swatch[aria-pressed='true'] .shot { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-ground); }
+.swatch[aria-pressed='true'] .label { color: var(--text); }
+
 /* Tips, problems and help */
 .tips, .problem { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 340px; text-wrap: balance; }
 .problem { gap: 8px; }
@@ -238,7 +254,7 @@ kbd { min-width: 22px; padding: 1px 6px; border-radius: 5px; background: var(--r
   #sidebar { grid-row: 1 / 3; }
   #divider { display: none; }
   #viewer { border-top: 1px solid var(--line); overflow-y: auto; }
-  .screen { flex: 1 0 160px; }
+  .stage { flex: 1 0 160px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
