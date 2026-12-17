@@ -4,7 +4,7 @@ import type { Asset } from '../../shared/types.ts';
 import { choice, h, number, remembered, toggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
-import { Rig } from './rig.ts';
+import { type Look, LOOKS, Rig } from './rig.ts';
 import { Stage } from './stage.ts';
 import { assetUrl } from '../../shared/formats.ts';
 import type { Shown, View } from './view.ts';
@@ -15,6 +15,7 @@ type Shading = (typeof SHADING)[number];
 const keepInPlace = remembered('keepInPlace', true);
 const showGrid = remembered('showGrid', true);
 const speedSetting = remembered('speed', 1);
+const lookSetting = remembered<Look>('look', 'Character');
 
 /** Orbit, zoom and pan around a model, and play its animations. */
 export class ModelView implements View {
@@ -66,7 +67,7 @@ export class ModelView implements View {
       return null;
     }
     this.clear();
-    const rig = (this.rig = new Rig(model));
+    const rig = (this.rig = new Rig(model, lookSetting.get()));
     rig.holdInPlace(keepInPlace.get());
     rig.addTo(this.stage.holder);
     this.shade();
@@ -191,6 +192,13 @@ export class ModelView implements View {
           this.dirty = true;
         }));
       }
+    }
+    if (rig.mannequin) {
+      tools.push(choice('Show as', LOOKS, lookSetting.get(), (look) => {
+        lookSetting.set(look);
+        rig.setLook(look);
+        this.dirty = true;
+      }));
     }
     if (rig.travels) {
       tools.push(toggle('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {

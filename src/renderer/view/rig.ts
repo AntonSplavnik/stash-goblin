@@ -1,7 +1,9 @@
 import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Mesh, type Object3D, PropertyBinding, type SkinnedMesh, Vector3 } from 'three';
 import { BoneView } from './bones.ts';
+import { findHumanoid } from './humanoid.ts';
 import { bodyJoints, jointName } from './joints.ts';
 import type { LoadedModel } from './load.ts';
+import { Mannequin } from './mannequin.ts';
 
 const SAMPLES = 16;
 /** How finely to trace the route of a travelling character. */
@@ -10,11 +12,17 @@ const MAX_STEPS = 400;
 const SMOOTH_SECONDS = 1;
 const HIPS = /hip|pelvis|bip0*1$|cog/i;
 
+/** How to show a file that has motion but no model of its own. */
+export const LOOKS = ['Character', 'Bones', 'Both'] as const;
+export type Look = (typeof LOOKS)[number];
+
 /** A loaded model ready to be posed: plays its clips, draws its bones and can hold it in place. */
 export class Rig {
   readonly object = new Group();
   readonly model: LoadedModel;
   bones: BoneView | null = null;
+  /** A default body for motion-only files. Null if the skeleton isn't a person. */
+  readonly mannequin: Mannequin | null = null;
   clip: AnimationClip | null = null;
   private mixer: AnimationMixer;
   private action: AnimationAction | null = null;
@@ -29,18 +37,33 @@ export class Rig {
   private p = new Vector3();
   private joints: Object3D[];
 
-  constructor(model: LoadedModel) {
+  constructor(model: LoadedModel, look: Look = 'Character') {
     this.model = model;
     this.object.add(model.root);
     this.mixer = new AnimationMixer(model.root);
     this.joints = bodyJoints(model.root);
-    if (model.bonesOnly) this.showBones(true);
+    if (model.bonesOnly) {
+      // The body is shaped around the resting pose, so this has to happen before any clip plays.
+      this.object.updateMatrixWorld(true);
+      const body = findHumanoid(this.joints);
+      if (body) this.mannequin = new Mannequin(body);
+    }
+    this.setLook(look);
     this.pose(0);
+  }
+
+  /** Switches a motion-only file between its default body and its bare skeleton. */
+  setLook(look: Look): void {
+    if (!this.model.bonesOnly) return;
+    if (this.mannequin) this.mannequin.object.visible = look !== 'Bones';
+    this.showBones(false);
+    if (!this.mannequin || look !== 'Character') this.showBones(true, !!this.mannequin && look === 'Both');
   }
 
   /** Bones are drawn in world space, so they sit beside the model rather than inside it. */
   addTo(parent: Object3D): void {
     parent.add(this.object);
+    if (this.mannequin) parent.add(this.mannequin.object);
     if (this.bones) parent.add(this.bones.object);
   }
 
@@ -83,10 +106,10 @@ export class Rig {
     this.pose(this.now);
   }
 
-  showBones(shown: boolean): void {
+  showBones(shown: boolean, overlay = !this.model.bonesOnly): void {
     if (shown === !!this.bones) return;
     if (shown) {
-      this.bones = new BoneView(this.model.root, !this.model.bonesOnly);
+      this.bones = new BoneView(this.model.root, overlay);
       this.object.parent?.add(this.bones.object);
       this.pose(this.now);
       this.bones.setSize(this.bounds().getSize(this.p).length() * 0.8);
@@ -141,7 +164,10 @@ export class Rig {
 
   /** The space the model takes up right now. */
   poseBounds(): Box3 {
-    if (this.model.bonesOnly) return this.jointBounds();
+    if (this.model.bonesOnly) {
+      const box = this.jointBounds();
+      return this.mannequin?.reach(box) ?? box;
+    }
     let shapes = false;
     this.model.root.traverse((o) => {
       // three measures a skinned mesh once and keeps the answer, even after it has moved.
@@ -164,6 +190,7 @@ export class Rig {
 
   dispose(): void {
     this.bones?.dispose();
+    this.mannequin?.dispose();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model.root);
     this.object.removeFromParent();
