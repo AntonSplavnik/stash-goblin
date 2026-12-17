@@ -1,0 +1,60 @@
+# Stash Goblin
+
+A local browser for game assets. Point it at any folders on your Mac and look through the models,
+animations, textures and sounds inside, with a large interactive preview on the right. It only reads your
+files: the index and thumbnails live in `~/Library/Application Support/Stash Goblin`.
+
+## Run it
+
+```sh
+npm install
+npx install-electron   # once, downloads Electron itself
+npm run dev            # development, reloads as you edit
+npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
+```
+
+## What it opens
+
+| Type | Formats |
+|---|---|
+| Models and animations | FBX, GLB, glTF, VRM, OBJ, DAE, STL, PLY, 3DS, 3MF, USDZ, BVH |
+| Textures | PNG, JPG, WebP, GIF, BMP, SVG, AVIF, ICO, TGA, TIFF, PSD, EXR, HDR, DDS, KTX2, HEIC |
+| Sounds | WAV, OGG, MP3, FLAC, M4A, AAC, Opus |
+
+- FBX files with motion but no mesh play as a skeleton: blue is the character's left, orange is the right.
+- `.blend` files show the small picture Blender saved inside them, not a 3D view.
+- AIFF files are listed but can't be played.
+- Unreal `.uasset` and Unity `.mat` files aren't supported yet.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| Arrows, Page Up/Down, Home, End | Move through the grid |
+| Space | Play or pause |
+| F | Fit the preview in view |
+| Cmd+F | Search |
+
+Drag a card into Finder, Blender or Unity to use the file. Right-click it for Show in Finder and Copy path.
+
+## How it's built
+
+- `src/main`: the Electron side. `library.ts` scans, watches and searches folders, `sniff.ts` tells models from
+  animations by reading file headers, `thumbs.ts` draws thumbnails in hidden windows, and `protocol.ts` serves files
+  to the pages over `stash://`.
+- `src/renderer/view`: loading and drawing assets with three.js. The big preview and the thumbnails share this code.
+- `src/renderer/ui`: the sidebar, grid and viewer panel.
+- `src/shared`: types and the list of formats. To add a format, list it in `formats.ts` and load it in
+  `view/load.ts` (models) or `view/image.ts` (textures).
+- `electron.vite.config.ts` also patches three's FBX loader for files it would otherwise crash on. The build
+  stops with a message if a three update changes that code.
+
+To redraw every thumbnail after changing how they look, raise `THUMB_VERSION` in `library.ts`.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run smoke -- ~/Downloads/game-assets   # opens the app on real folders and saves screenshots
+```
