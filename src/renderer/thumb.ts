@@ -37,15 +37,14 @@ async function drawModel(job: ThumbJob) {
   const rig = new Rig(model);
   rig.addTo(stage.holder);
   try {
-    if (model.bonesOnly) {
-      rig.play(0);
-      const box = rig.bounds();
-      rig.bones!.setSize(box.max.y - box.min.y);
+    // Show a moment from the motion, since mocap files otherwise all look like the same T-pose.
+    const idle = model.clips.findIndex((c) => /idle/i.test(c.name));
+    const clip = model.clips.length === 1 ? 0 : idle;
+    if (rig.hasBones && clip >= 0) {
+      rig.play(clip);
       rig.pose(rig.duration * 0.4);
-      stage.fit(box, 1);
-    } else {
-      stage.fit(rig.bounds(), 1);
     }
+    stage.fit(rig.poseBounds(), 1);
     stage.showFloor(false, true);
     renderer.render(stage.scene, stage.camera);
     const clips = model.clips.length;
