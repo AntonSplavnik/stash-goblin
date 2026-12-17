@@ -1,5 +1,5 @@
 import {
-  type AnimationClip, Box3, BufferGeometry, Color, type Group, type Light, Loader, LoadingManager, type Material, Mesh, MeshBasicMaterial,
+  type AnimationClip, Box3, BufferGeometry, Color, type Group, type Light, Loader, LoaderUtils, LoadingManager, type Material, Mesh, MeshBasicMaterial,
   type MeshPhongMaterial, MeshStandardMaterial, Object3D, SRGBColorSpace, Texture, Vector3, type WebGLRenderer,
 } from 'three';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
@@ -20,6 +20,7 @@ import { TIFFLoader } from 'three/addons/loaders/TIFFLoader.js';
 import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { extOf, PICTURE_ONLY } from '../../shared/formats.ts';
+import { fixFbxIndentation } from './fbxtext.ts';
 
 export interface LoadedModel {
   root: Object3D;
@@ -69,7 +70,7 @@ async function parse(
   const still = (root: Object3D) => ({ root, clips: root.animations ?? [] });
   switch (ext) {
     case 'fbx':
-      return still(await new FBXLoader(manager).loadAsync(url));
+      return still(new FBXLoader(manager).parse(fixFbxIndentation(await fetchData(url)), LoaderUtils.extractUrlBase(url)));
     case 'glb':
     case 'gltf':
     case 'vrm': {
@@ -131,11 +132,13 @@ async function loadObj(url: string, manager: LoadingManager): Promise<Group> {
   return loader.parse(text);
 }
 
-async function fetchText(url: string): Promise<string> {
+async function fetchData(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url);
   if (!response.ok) throw new Error('The file could not be read');
-  return response.text();
+  return response.arrayBuffer();
 }
+
+const fetchText = async (url: string) => new TextDecoder().decode(await fetchData(url));
 
 function plainMesh(geometry: BufferGeometry): Mesh {
   if (!geometry.attributes.normal) geometry.computeVertexNormals();
@@ -239,7 +242,14 @@ function tidyMesh(mesh: Mesh): void {
   mesh.receiveShadow = true;
   // Animated bounds are unreliable, and one model at a time is cheap to draw whole.
   mesh.frustumCulled = false;
-  if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
+  const normals = mesh.geometry.attributes.normal?.array;
+  // Broken files give fewer normals than vertices, which leaves gaps at the end.
+  if (!normals || Number.isNaN(normals[normals.length - 1])) {
+    mesh.geometry.deleteAttribute('normal');
+    mesh.geometry.computeVertexNormals();
+  }
+  // A list of materials with no word on which faces use them would draw nothing at all.
+  if (Array.isArray(mesh.material) && !mesh.geometry.groups.length) mesh.material = mesh.material[0];
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(modernize) : modernize(mesh.material);
 }
 

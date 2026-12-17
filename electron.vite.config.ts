@@ -2,18 +2,35 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
-/**
- * three's FBX loader crashes on curves that don't drive a bone, such as the extra float
- * curves Unreal adds to every animation it exports. This makes it skip them.
- */
-function skipUnknownFbxCurves(): Plugin {
-  const line = /const animationCurveID = relationships\.parents\[ 0 \]\.ID;/;
+/** Files that real exporters write but three's FBX loader crashes on, and what to do instead. */
+const FBX_FIXES: [find: string, replace: string][] = [
+  // Unreal adds float curves that don't drive a bone to every animation. Skip them.
+  [
+    'const animationCurveID = relationships.parents[ 0 ].ID;',
+    '$& if ( ! curveNodesMap.has( animationCurveID ) ) continue;',
+  ],
+  // Rokoko's face captures promise indexed UVs but leave out the index. Load them without UVs.
+  [
+    'if ( geoNode.LayerElementUV[ i ].UV ) {',
+    "if ( geoNode.LayerElementUV[ i ].UV && ( geoNode.LayerElementUV[ i ].UVIndex || geoNode.LayerElementUV[ i ].ReferenceInformationType !== 'IndexToDirect' ) ) {",
+  ],
+  // They also leave the face shapes unnamed where the animation looks, so take the name from the shape itself.
+  [
+    'morphName: fbxTree.Objects.Deformer[ deformerID ].attrName,',
+    'morphName: fbxTree.Objects.Deformer[ deformerID ].attrName || connections.get( deformerID ).children.map( ( c ) => fbxTree.Objects.Geometry[ c.ID ]?.attrName ).find( Boolean ),',
+  ],
+];
+
+function fixFbxLoader(): Plugin {
   return {
-    name: 'skip-unknown-fbx-curves',
+    name: 'fix-fbx-loader',
     transform(code, id) {
       if (!id.split('?')[0].endsWith('/FBXLoader.js')) return;
-      if (!line.test(code)) this.error('FBXLoader has changed. Check whether it still needs this patch.');
-      return { code: code.replace(line, '$& if ( ! curveNodesMap.has( animationCurveID ) ) continue;'), map: null };
+      for (const [find, replace] of FBX_FIXES) {
+        if (code.split(find).length !== 2) this.error(`FBXLoader has changed. Check whether it still needs this fix: ${find}`);
+        code = code.replace(find, replace);
+      }
+      return { code, map: null };
     },
   };
 }
@@ -25,7 +42,7 @@ export default defineConfig({
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: 'index.cjs' } } },
   },
   renderer: {
-    plugins: [skipUnknownFbxCurves()],
+    plugins: [fixFbxLoader()],
     optimizeDeps: { exclude: ['three'] },
     build: {
       assetsInlineLimit: 0,
