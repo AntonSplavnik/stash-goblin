@@ -50,7 +50,9 @@ export function drawWaveform(
 }
 
 export function clock(seconds: number, precise = false): string {
-  const whole = precise ? Math.floor(seconds) : Math.round(seconds);
+  // Round before splitting, so 59.96 becomes 1:00.0 and not 0:60.0.
+  const rounded = precise ? Math.round(seconds * 10) / 10 : Math.round(seconds);
+  const whole = Math.floor(rounded + 1e-6);
   const text = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-  return precise ? `${text}.${Math.floor((seconds % 1) * 10)}` : text;
+  return precise ? `${text}.${Math.round((rounded - whole) * 10)}` : text;
 }
