@@ -21,7 +21,9 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Textures | PNG, JPG, WebP, GIF, BMP, SVG, AVIF, ICO, TGA, TIFF, PSD, EXR, HDR, DDS, KTX2, HEIC |
 | Sounds | WAV, OGG, MP3, FLAC, M4A, AAC, Opus |
 
-- FBX files with motion but no mesh play as a skeleton: blue is the character's left, orange is the right.
+- Motion-only files play on a default character, shaped to fit the skeleton in the file. Switch between Character,
+  Bones and Both under the preview. Blue is the character's left, orange is the right. Skeletons that aren't a
+  person with two arms and two legs show as bones.
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - AIFF files are listed but can't be played.
 - Unreal `.uasset` and Unity `.mat` files aren't supported yet.
@@ -43,6 +45,8 @@ Drag a card into Finder, Blender or Unity to use the file. Right-click it for Sh
   animations by reading file headers, `thumbs.ts` draws thumbnails in hidden windows, and `protocol.ts` serves files
   to the pages over `stash://`.
 - `src/renderer/view`: loading and drawing assets with three.js. The big preview and the thumbnails share this code.
+- `src/renderer/view/humanoid.ts` works out which joint is which body part, and `mannequin.ts` builds the default
+  character around them. To support a rig it doesn't recognise, start with the names in `humanoid.ts`.
 - `src/renderer/ui`: the sidebar, grid and viewer panel.
 - `src/shared`: types and the list of formats. To add a format, list it in `formats.ts` and load it in
   `view/load.ts` (models) or `view/image.ts` (textures).
