@@ -69,6 +69,8 @@ export class Grid {
   show(ids: number[], resetScroll: boolean): void {
     this.ids = ids;
     this.assets.clear();
+    // A file may need a new thumbnail even though it's the same file as before.
+    this.lastWanted = '';
     this.selected = this.selectedId ? ids.indexOf(this.selectedId) : -1;
     if (resetScroll) this.element.scrollTop = 0;
     this.layout();
