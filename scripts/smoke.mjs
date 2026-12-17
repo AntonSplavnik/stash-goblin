@@ -15,7 +15,7 @@ const data = await mkdtemp(join(tmpdir(), 'stash-goblin-smoke-'));
 const shots = process.env.SMOKE_SHOTS ?? data;
 const app = await _electron.launch({
   executablePath: electron,
-  args: ['.'],
+  args: ['.', '--mute-audio'],
   env: { ...process.env, STASH_GOBLIN_DATA: data, STASH_GOBLIN_ROOTS: folders.join(':') },
 });
 const problems = [];
