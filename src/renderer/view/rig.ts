@@ -10,7 +10,7 @@ const SAMPLES = 16;
 const STEP_SECONDS = 0.2;
 const MAX_STEPS = 400;
 const SMOOTH_SECONDS = 1;
-const HIPS = /hip|pelvis|bip0*1$|cog/i;
+const HIPS = /hips|(^|[_.\s:-])hip([_.\s-]|$)|pelvis|bip0*1$|(^|[_.\s:-])cog$/i;
 
 /** How to show a file that has motion but no model of its own. */
 export const LOOKS = ['Character', 'Bones', 'Both'] as const;
@@ -224,6 +224,8 @@ export class Rig {
    * freeze their natural sway, so only a smoothed version of their route is removed.
    */
   private findTravel(clip: AnimationClip): void {
+    // Only bodies walk. On anything else, such as a gun being reloaded, all movement matters.
+    if (!this.joints.some((j) => HIPS.test(jointName(j)))) return;
     const moving: { node: Object3D; depth: number }[] = [];
     for (const track of clip.tracks) {
       if (!track.name.endsWith('.position')) continue;
