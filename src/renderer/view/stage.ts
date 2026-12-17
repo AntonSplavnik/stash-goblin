@@ -15,14 +15,14 @@ export class Stage {
   private floor = new Group();
   private grid: GridHelper | null = null;
   private shadow: Mesh;
-  private sun = new DirectionalLight(0xffffff, 2);
+  private sun = new DirectionalLight(0xffffff, 1.7);
 
   constructor(renderer: WebGLRenderer) {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     const pmrem = new PMREMGenerator(renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.75;
+    this.scene.environmentIntensity = 0.5;
     pmrem.dispose();
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -31,7 +31,7 @@ export class Stage {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.receiveShadow = true;
     this.floor.add(this.shadow);
-    this.scene.add(this.holder, this.floor, this.sun, this.sun.target, new HemisphereLight(0xffffff, 0x6b7066, 0.5));
+    this.scene.add(this.holder, this.floor, this.sun, this.sun.target, new HemisphereLight(0xffffff, 0x6b7066, 0.35));
   }
 
   /** Scales the floor and light to the model, and points the camera at it. */
