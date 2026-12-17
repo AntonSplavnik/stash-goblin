@@ -1,0 +1,129 @@
+import type { Category, Folder, QueryResult, Root } from '../../shared/types.ts';
+import { h, icon, type IconName, number } from './dom.ts';
+
+const CATEGORIES: [Category, string, IconName][] = [
+  ['all', 'Everything', 'all'],
+  ['model', 'Models', 'model'],
+  ['animation', 'Animations', 'animation'],
+  ['texture', 'Textures', 'texture'],
+  ['audio', 'Sounds', 'audio'],
+];
+
+/** The left column: asset types on top, the folder tree below. */
+export class Sidebar {
+  onCategory: (category: Category) => void = () => {};
+  onFolder: (path: string) => void = () => {};
+  private categories = new Map<Category, { button: HTMLButtonElement; count: HTMLElement }>();
+  private tree = h('div', { class: 'tree', role: 'tree', aria: { label: 'Library folders' } });
+  private open = new Set<string>();
+  private folder = '';
+  private drawing = 0;
+
+  constructor(parent: HTMLElement) {
+    const nav = h('nav', { aria: { label: 'Asset types' } });
+    for (const [category, label, name] of CATEGORIES) {
+      const count = h('span', { class: 'count' });
+      const button = h('button', { class: 'row', aria: { pressed: String(category === 'all') } }, icon(name), h('span', { class: 'label' }, label), count);
+      button.dataset.kind = category;
+      button.onclick = () => this.setCategory(category);
+      this.categories.set(category, { button, count });
+      nav.append(button);
+    }
+    const add = h('button', { class: 'small', title: 'Add folders', aria: { label: 'Add folders' } }, icon('plus'));
+    add.onclick = () => void window.stash.addRoots();
+    const rescan = h('button', { class: 'small', title: 'Check all folders for changes', aria: { label: 'Check all folders for changes' } }, icon('refresh'));
+    rescan.onclick = () => void window.stash.rescan();
+    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan, add), this.tree);
+  }
+
+  setCategory(category: Category): void {
+    for (const [name, { button }] of this.categories) button.setAttribute('aria-pressed', String(name === category));
+    this.onCategory(category);
+  }
+
+  setCounts(counts: QueryResult['counts']): void {
+    for (const [category, { count }] of this.categories) count.textContent = number(counts[category]);
+  }
+
+  setFolder(path: string): void {
+    this.folder = path;
+    for (const row of this.tree.querySelectorAll<HTMLElement>('.row')) {
+      row.setAttribute('aria-selected', String(row.dataset.path === path));
+    }
+    this.onFolder(path);
+  }
+
+  async refresh(roots: Root[]): Promise<void> {
+    const turn = ++this.drawing;
+    const rows = await Promise.all(roots.map((root) => this.branch(root, 0, root)));
+    // A newer refresh may have started while the folders were loading.
+    if (turn === this.drawing) this.tree.replaceChildren(...(roots.length ? [this.everyFolder()] : []), ...rows.flat());
+  }
+
+  private everyFolder(): HTMLElement {
+    const row = h('div', { class: 'row', role: 'treeitem', tabIndex: 0, aria: { selected: String(!this.folder), level: '1' } },
+      h('span', { class: 'arrow none' }), icon('all'), h('span', { class: 'label' }, 'All folders'));
+    row.dataset.path = '';
+    row.style.paddingLeft = '6px';
+    row.onclick = () => this.setFolder('');
+    row.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') row.click();
+      else if (e.key === 'ArrowDown') (row.nextElementSibling as HTMLElement | null)?.focus();
+      else return;
+      e.preventDefault();
+    };
+    return row;
+  }
+
+  private async branch(folder: Folder, depth: number, root?: Root): Promise<HTMLElement[]> {
+    const isOpen = this.open.has(folder.path) && folder.hasChildren;
+    const arrow = h('span', { class: `arrow${folder.hasChildren ? '' : ' none'}` }, icon('chevron'));
+    const row = h('div', {
+      class: `row${root ? ' root' : ''}`, role: 'treeitem', tabIndex: 0, title: folder.path,
+      aria: { selected: String(folder.path === this.folder), level: String(depth + 1) },
+    }, arrow, icon('folder'), h('span', { class: 'label' }, folder.name));
+    row.dataset.path = folder.path;
+    row.style.paddingLeft = `${6 + depth * 14}px`;
+    if (folder.hasChildren) row.setAttribute('aria-expanded', String(isOpen));
+    if (root?.scanning) row.classList.add('scanning');
+    row.append(h('span', { class: 'count' }, root?.offline ? 'offline' : number(folder.count)));
+    if (root) {
+      const remove = h('button', {
+        class: 'remove', title: 'Remove from library (your files stay where they are)', aria: { label: `Remove ${folder.name} from library` },
+      }, icon('close'));
+      remove.onclick = async (e) => {
+        e.stopPropagation();
+        await window.stash.removeRoot(root.path);
+        if (this.folder.startsWith(root.path)) this.setFolder('');
+      };
+      row.append(remove);
+    }
+
+    const flip = async (open: boolean) => {
+      if (open) this.open.add(folder.path);
+      else this.open.delete(folder.path);
+      this.refresh(await window.stash.roots());
+    };
+    arrow.onclick = (e) => {
+      e.stopPropagation();
+      if (folder.hasChildren) flip(!isOpen);
+    };
+    row.onclick = () => this.setFolder(folder.path);
+    row.ondblclick = () => folder.hasChildren && flip(!isOpen);
+    row.onkeydown = (e) => {
+      if (e.target !== row) return;
+      if (e.key === 'Enter' || e.key === ' ') row.click();
+      else if (e.key === 'ArrowRight' && folder.hasChildren && !isOpen) flip(true);
+      else if (e.key === 'ArrowLeft' && isOpen) flip(false);
+      else if (e.key === 'ArrowDown') (row.nextElementSibling as HTMLElement | null)?.focus();
+      else if (e.key === 'ArrowUp') (row.previousElementSibling as HTMLElement | null)?.focus();
+      else return;
+      e.preventDefault();
+    };
+
+    if (!isOpen) return [row];
+    const children = await window.stash.children(folder.path);
+    const nested = await Promise.all(children.map((child) => this.branch(child, depth + 1)));
+    return [row, ...nested.flat()];
+  }
+}
