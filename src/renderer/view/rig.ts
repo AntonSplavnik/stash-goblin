@@ -1,8 +1,13 @@
-import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Mesh, type Object3D, PropertyBinding, Vector3 } from 'three';
+import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Mesh, type Object3D, PropertyBinding, type SkinnedMesh, Vector3 } from 'three';
 import { BoneView } from './bones.ts';
+import { bodyJoints, jointName } from './joints.ts';
 import type { LoadedModel } from './load.ts';
 
 const SAMPLES = 16;
+/** How finely to trace the route of a travelling character. */
+const STEP_SECONDS = 0.2;
+const MAX_STEPS = 400;
+const SMOOTH_SECONDS = 1;
 const HIPS = /hip|pelvis|bip0*1$|cog/i;
 
 /** A loaded model ready to be posed: plays its clips, draws its bones and can hold it in place. */
@@ -15,18 +20,20 @@ export class Rig {
   private action: AnimationAction | null = null;
   private traveller: Object3D | null = null;
   private start = new Vector3();
-  private travel = new Vector3();
-  private exact = false;
+  /** The route of the hips without their sway, at even steps through the clip. Null if a root bone does the travelling. */
+  private route: Vector3[] | null = null;
   private held = true;
   private hips: Object3D | null = null;
   private hipsStart = 0;
   private now = 0;
   private p = new Vector3();
+  private joints: Object3D[];
 
   constructor(model: LoadedModel) {
     this.model = model;
     this.object.add(model.root);
     this.mixer = new AnimationMixer(model.root);
+    this.joints = bodyJoints(model.root);
     if (model.bonesOnly) this.showBones(true);
     this.pose(0);
   }
@@ -46,19 +53,7 @@ export class Rig {
   }
 
   get hasBones(): boolean {
-    let found = false;
-    this.model.root.traverse((o) => {
-      found ||= !!(o as { isBone?: boolean }).isBone;
-    });
-    return found;
-  }
-
-  private get hasShapes(): boolean {
-    let found = false;
-    this.model.root.traverse((o) => {
-      found ||= !!(o as Mesh).morphTargetInfluences?.length;
-    });
-    return found;
+    return this.joints.length > 0;
   }
 
   /** Whether the current clip moves the whole character across the floor. */
@@ -75,6 +70,7 @@ export class Rig {
     this.mixer.stopAllAction();
     this.clip = this.model.clips[index] ?? null;
     this.traveller = null;
+    this.route = null;
     this.hips = null;
     this.action = this.clip ? this.mixer.clipAction(this.clip) : null;
     this.action?.play();
@@ -106,13 +102,14 @@ export class Rig {
     this.sample(time);
     const { traveller, object, p } = this;
     if (traveller && this.held) {
-      if (this.exact) {
-        traveller.getWorldPosition(p).sub(this.start);
-        object.position.set(-p.x, 0, -p.z);
+      if (this.route) {
+        const at = this.duration ? (time / this.duration) * (this.route.length - 1) : 0;
+        const i = Math.min(Math.floor(at), this.route.length - 2);
+        p.lerpVectors(this.route[i], this.route[i + 1], at - i).sub(this.start);
       } else {
-        const done = this.duration ? time / this.duration : 0;
-        object.position.set(-this.travel.x * done, 0, -this.travel.z * done);
+        traveller.getWorldPosition(p).sub(this.start);
       }
+      object.position.set(-p.x, 0, -p.z);
       object.updateMatrixWorld(true);
     }
     this.bones?.update();
@@ -120,25 +117,49 @@ export class Rig {
 
   /** The space the model takes up over the whole clip, not counting its rise, so the camera never loses it. */
   bounds(): Box3 {
-    if (!this.clip || !this.duration || !this.hasBones) return this.poseBounds();
-    const box = new Box3();
+    const { duration, joints } = this;
+    const box = this.poseBounds();
+    if (!duration || !joints.length) return box;
+    // Measuring a mesh means moving every vertex. So measure how far it sticks out from its
+    // joints once, and then only follow the joints.
+    const margin = new Vector3();
+    if (!this.model.bonesOnly) {
+      const bare = this.jointBounds();
+      margin.max(bare.min.clone().sub(box.min)).max(box.max.clone().sub(bare.max));
+    }
     const now = this.now;
-    // Measuring a mesh means moving every vertex, so look at fewer moments.
-    const steps = this.model.bonesOnly ? SAMPLES : 4;
-    for (let i = 0; i < steps; i++) {
-      this.pose((this.duration * i) / (steps - 1));
+    const whole = new Box3();
+    for (let i = 0; i < SAMPLES; i++) {
+      this.pose(this.moment(i / (SAMPLES - 1)));
       const { rise } = this;
-      box.union(this.poseBounds().translate(this.p.set(0, -rise, 0)));
+      const pose = this.model.bonesOnly ? this.poseBounds() : this.jointBounds().expandByVector(margin);
+      whole.union(pose.translate(this.p.set(0, -rise, 0)));
     }
     this.pose(now);
-    return box;
+    return whole;
   }
 
   /** The space the model takes up right now. */
   poseBounds(): Box3 {
+    if (this.model.bonesOnly) return this.jointBounds();
+    let shapes = false;
+    this.model.root.traverse((o) => {
+      // three measures a skinned mesh once and keeps the answer, even after it has moved.
+      if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).computeBoundingBox();
+      shapes ||= !!(o as Mesh).morphTargetInfluences?.length;
+    });
     // For a face with blend shapes the quick measurement covers every possible expression at once.
-    if (!this.model.bonesOnly) return new Box3().setFromObject(this.model.root, this.hasShapes);
-    return new Box3().setFromPoints((this.bones?.joints ?? []).map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
+    return new Box3().setFromObject(this.model.root, shapes);
+  }
+
+  private jointBounds(): Box3 {
+    return new Box3().setFromPoints(this.joints.map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
+  }
+
+  /** A time in the clip from 0 to 1. Mocap often opens with one stray frame of a T-pose elsewhere, so skip that. */
+  private moment(fraction: number): number {
+    const first = Math.min(0.1, this.duration * 0.05);
+    return first + (this.duration - first) * fraction;
   }
 
   dispose(): void {
@@ -157,23 +178,23 @@ export class Rig {
     this.object.updateMatrixWorld(true);
   }
 
-  private findRise(clip: AnimationClip, hips: Object3D | undefined, height: number): void {
+  private findRise(hips: Object3D | undefined, height: number): void {
     if (!hips) return;
-    const heights: number[] = [];
+    const levels: number[] = [];
     for (let i = 0; i < SAMPLES; i++) {
-      this.sample((clip.duration * i) / (SAMPLES - 1));
-      heights.push(hips.getWorldPosition(this.p).y);
+      this.sample(this.moment(i / (SAMPLES - 1)));
+      levels.push(hips.getWorldPosition(this.p).y);
     }
     // Ordinary hops and crouches look better against a still floor.
-    if (Math.max(...heights) - Math.min(...heights) < height * 0.75) return;
+    if (Math.max(...levels) - Math.min(...levels) < height * 0.75) return;
     this.hips = hips;
-    this.hipsStart = heights[0];
+    this.hipsStart = levels[0];
   }
 
   /**
-   * Finds the bone that carries the character across the floor. If that's a separate
-   * root bone, its motion can be cancelled exactly. If it's the hips, only the overall
-   * drift is removed, which keeps their natural sway.
+   * Finds the joint that carries the character across the floor. If that's a separate root
+   * bone, its motion can be cancelled exactly. If it's the hips, cancelling everything would
+   * freeze their natural sway, so only a smoothed version of their route is removed.
    */
   private findTravel(clip: AnimationClip): void {
     const moving: { node: Object3D; depth: number }[] = [];
@@ -188,24 +209,32 @@ export class Rig {
     moving.sort((a, b) => a.depth - b.depth);
     if (!moving.length) return;
 
-    this.sample(0);
-    const height = new Box3().setFromPoints(
-      moving.map(({ node }) => node.getWorldPosition(new Vector3())),
-    ).getSize(new Vector3()).length();
-    this.findRise(clip, moving.find(({ node }) => HIPS.test(node.name))?.node, height);
+    this.sample(this.moment(0));
+    const height = this.jointBounds().getSize(new Vector3()).length();
+    this.findRise(moving.find(({ node }) => HIPS.test(jointName(node)))?.node, height);
+    const steps = Math.min(MAX_STEPS, Math.max(SAMPLES, Math.ceil(clip.duration / STEP_SECONDS)));
     for (const { node } of moving.slice(0, 4)) {
       const path: Vector3[] = [];
-      for (let i = 0; i < SAMPLES; i++) {
-        this.sample((clip.duration * i) / (SAMPLES - 1));
+      for (let i = 0; i <= steps; i++) {
+        this.sample(Math.max(this.moment(0), (clip.duration * i) / steps));
         path.push(node.getWorldPosition(new Vector3()));
       }
       const farthest = Math.max(...path.map((q) => Math.hypot(q.x - path[0].x, q.z - path[0].z)));
       if (farthest < Math.max(height * 0.08, 1e-4)) continue;
       this.traveller = node;
-      this.exact = !HIPS.test(node.name);
       this.start.copy(path[0]);
-      this.travel.subVectors(path[SAMPLES - 1], path[0]);
+      if (HIPS.test(jointName(node))) this.route = smooth(path, Math.round((SMOOTH_SECONDS * steps) / clip.duration));
       return;
     }
   }
+}
+
+/** Averages each point with its neighbours. The window narrows towards the ends, so a straight walk stays exact. */
+function smooth(path: Vector3[], reach: number): Vector3[] {
+  return path.map((_, i) => {
+    const window = Math.min(reach, i, path.length - 1 - i);
+    const sum = new Vector3();
+    for (let j = i - window; j <= i + window; j++) sum.add(path[j]);
+    return sum.divideScalar(window * 2 + 1);
+  });
 }
