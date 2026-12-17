@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "smoke": "electron-vite build && node scripts/smoke.mjs",
-    "package": "electron-vite build && node scripts/package.mjs"
+    "package": "electron-vite build && node scripts/package.mjs",
+    "icon": "electron scripts/icon.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

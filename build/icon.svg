@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#343b36"/><stop offset="1" stop-color="#181b1a"/></linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6dd78"/><stop offset="1" stop-color="#7ba53d"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cf74"/><stop offset="1" stop-color="#d5973a"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <!-- ears -->
+  <path d="M330 470C250 390 190 360 140 356c28 92 96 190 214 228z" fill="#7ba53d"/>
+  <path d="M694 470c80-80 140-110 190-114-28 92-96 190-214 228z" fill="#7ba53d"/>
+  <path d="M322 496c-48-48-84-72-116-84 24 52 66 104 130 134z" fill="#d98f86"/>
+  <path d="M702 496c48-48 84-72 116-84-24 52-66 104-130 134z" fill="#d98f86"/>
+  <!-- head -->
+  <path d="M512 262c130 0 212 92 212 214 0 130-92 236-212 236S300 606 300 476c0-122 82-214 212-214z" fill="url(#skin)"/>
+  <!-- eyes -->
+  <path d="M352 440c50-30 100-18 124 34-40 38-98 34-124-34z" fill="#fff6cf"/>
+  <path d="M672 440c-50-30-100-18-124 34 40 38 98 34 124-34z" fill="#fff6cf"/>
+  <circle cx="424" cy="466" r="21" fill="#1d2416"/><circle cx="600" cy="466" r="21" fill="#1d2416"/>
+  <path d="M336 420c54-34 112-20 146 34" fill="none" stroke="#567a25" stroke-width="20" stroke-linecap="round"/>
+  <path d="M688 420c-54-34-112-20-146 34" fill="none" stroke="#567a25" stroke-width="20" stroke-linecap="round"/>
+  <!-- nose and grin -->
+  <path d="M512 470c30 34 44 62 34 82-12 22-56 22-68 0-10-20 4-48 34-82z" fill="#6b9432"/>
+  <path d="M410 594c62 36 142 36 204 0-14 56-54 84-102 84s-88-28-102-84z" fill="#2b3a17"/>
+  <path d="m446 611 14 36 18-28zM578 611l-14 36-18-28z" fill="#fffbe8"/>
+  <!-- the stash -->
+  <path d="m512 664 150 74v104l-150 66-150-66V738z" fill="url(#gold)"/>
+  <path d="m512 664 150 74-150 70-150-70z" fill="#ffe3a0"/>
+  <path d="M512 808v100M362 738l150 70 150-70" fill="none" stroke="#a86f1f" stroke-width="10" stroke-linejoin="round"/>
+  <!-- fingers -->
+  <g fill="url(#skin)"><rect x="338" y="716" width="60" height="40" rx="20"/><rect x="334" y="762" width="60" height="40" rx="20"/><rect x="626" y="716" width="60" height="40" rx="20"/><rect x="630" y="762" width="60" height="40" rx="20"/></g>
+</svg>
