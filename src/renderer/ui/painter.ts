@@ -9,6 +9,8 @@ export class PainterPanel {
   onChange: (look: Look) => void = () => {};
   onPart: (part: string) => void = () => {};
   onClose: () => void = () => {};
+  /** Copy the image for the whole model to the rest of the folder. */
+  onSpread: () => void = () => {};
   private parts = h('div', { class: 'clips', role: 'group', aria: { label: 'Part to change' } });
   private search = h('input', { type: 'search', placeholder: 'marpat, camo, _D…', spellcheck: false, aria: { label: 'Search textures' } });
   private images = h('div', { class: 'swatches', role: 'group', aria: { label: 'Textures' } });
@@ -18,6 +20,8 @@ export class PainterPanel {
   private part = '*';
   private found: Asset[] = [];
   private turn = 0;
+  /** An image was chosen or removed since the panel opened, so that can be copied to the folder. */
+  private changed = false;
   private typing: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -55,6 +59,7 @@ export class PainterPanel {
     this.asset = asset;
     this.look = look;
     this.element.hidden = false;
+    this.changed = false;
     this.parts.replaceChildren(...['Whole model', ...(names.length > 1 ? names : [])].map((name, i) => {
       const part = i ? String(i - 1) : '*';
       const chip = h('button', { class: 'chip', title: name }, h('span', { class: 'label' }, name));
@@ -92,6 +97,7 @@ export class PainterPanel {
   }
 
   private change(change: Partial<Look>): void {
+    this.changed = true;
     this.setLook({ ...this.look, ...change });
     this.onChange(this.look);
   }
@@ -136,8 +142,13 @@ export class PainterPanel {
     const painted = Object.keys(this.look.paint).length > 0;
     const clear = h('button', { class: 'toggle' }, 'Remove all');
     clear.onclick = () => this.change({ paint: {}, flip: false });
+    const all = h('button', { class: 'toggle', title: 'Give every model in this folder the same image. Images on single parts aren’t copied.' }, 'Use on whole folder');
+    all.onclick = () => this.onSpread();
+    // Nothing to copy if only single parts have images.
+    const canSpread = this.look.paint['*'] || (this.changed && !painted);
     this.options.replaceChildren(
       ...(painted ? [toggle('Flip', 'Turn the image upside down. Try this if the picture lands in the wrong places.', this.look.flip, (flip) => this.change({ flip })), clear] : []),
+      ...(canSpread ? [all] : []),
     );
   }
 }

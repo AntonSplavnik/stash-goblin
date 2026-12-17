@@ -1,8 +1,9 @@
 import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
+import { type Asset, type Look as ChosenLook, type LookPart, PLAIN_LOOK } from '../../shared/types.ts';
 import { choice, h, number, plural, remembered, toggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
+import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
 import { firstClip, isStill } from './clips.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
@@ -34,6 +35,8 @@ export class ModelView implements View {
   private asset: Asset | null = null;
   private chosen: ChosenLook = PLAIN_LOOK;
   private outline: BoxHelper | null = null;
+  /** The model was turned since it was opened, so a turn back to normal can also be copied to its folder. */
+  private turned = false;
   private renderer: WebGLRenderer;
   private stage: Stage;
   private controls: OrbitControls;
@@ -77,6 +80,7 @@ export class ModelView implements View {
     };
     this.panel = this.painter.element;
     this.painter.onChange = (look) => this.choose(look);
+    this.painter.onSpread = () => this.spread('paint');
     this.painter.onPart = (part) => this.outlinePart(part);
     this.painter.onClose = () => this.closePainter();
     let pressed = { x: 0, y: 0 };
@@ -100,7 +104,10 @@ export class ModelView implements View {
     this.clear();
     const rig = (this.rig = new Rig(model, lookSetting.get()));
     this.asset = asset;
-    this.chosen = asset.look ?? PLAIN_LOOK;
+    // The list may not have caught up with a change to the whole folder yet, so ask for the latest.
+    const [latest] = await window.stash.assets([asset.id]);
+    this.chosen = latest?.look ?? PLAIN_LOOK;
+    this.turned = false;
     this.paint = new Paint(model.root, asset.ext, this.renderer);
     const facts = describeModel(model.root, rig.poseBounds());
     rig.setTurn(this.chosen.turn);
@@ -248,6 +255,32 @@ export class ModelView implements View {
     if (this.paint === paint && this.chosen === look) this.shade();
   }
 
+  /** Copies the turn or the image to every other model in this folder. */
+  private async spread(part: LookPart): Promise<void> {
+    const { asset } = this;
+    if (!asset) return;
+    const { folder, others, changed } = await window.stash.spreadLook(asset.id, part);
+    if (!others) return toast(`There are no other models in “${folder}”`);
+    if (!changed) return toast(`The other models in “${folder}” already match`);
+    toast(`Changed ${plural(changed, 'other model')} in “${folder}”`, {
+      label: 'Undo',
+      run: async () => {
+        await window.stash.undoSpread();
+        this.catchUp();
+      },
+    });
+  }
+
+  /** The model on screen may be one of those an undo just changed. */
+  private async catchUp(): Promise<void> {
+    const { asset } = this;
+    const [latest] = asset ? await window.stash.assets([asset.id]) : [];
+    if (!latest || latest.id !== this.asset?.id) return;
+    const look = latest.look ?? PLAIN_LOOK;
+    this.painter.setLook(look);
+    this.choose(look);
+  }
+
   private openPainter(): void {
     const { asset, paint } = this;
     if (!asset || !paint) return;
@@ -343,13 +376,22 @@ export class ModelView implements View {
       }),
       toggle('Spin', 'Turn the model slowly', this.spinning, (on) => (this.spinning = on)),
     );
-    const upright = h('button', { class: 'toggle', title: 'Turn a model that was saved lying down. Each click turns it 90° more.' }, 'Stand upright');
+    const upright = h('button', { class: 'toggle upright', title: 'Turn a model that was saved lying down. Each click turns it 90° more.' }, 'Stand upright');
     upright.onclick = () => {
       const look = { ...this.chosen, turn: (this.chosen.turn + 1) % 4 };
+      this.turned = true;
       this.painter.setLook(look);
       this.choose(look);
+      this.buildTools();
+      // The buttons were just replaced, so keep the keyboard on the same one.
+      this.tools.querySelector<HTMLElement>('.upright')?.focus();
     };
     tools.push(upright);
+    if (this.turned || this.chosen.turn) {
+      const all = h('button', { class: 'toggle', title: 'Turn every model in this folder the same way' }, 'Turn whole folder');
+      all.onclick = () => this.spread('turn');
+      tools.push(all);
+    }
     if (!rig.model.bonesOnly) {
       tools.push(toggle('Textures', 'Put images on a model that came without them', this.painter.isOpen, (on) => (on ? this.openPainter() : this.closePainter())));
     }
