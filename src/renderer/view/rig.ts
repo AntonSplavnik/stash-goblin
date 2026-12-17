@@ -35,11 +35,14 @@ export class Rig {
   private hipsStart = 0;
   private now = 0;
   private p = new Vector3();
+  /** Holds the model so it can be turned without touching the model's own rotation. */
+  private stand = new Group();
   private joints: Object3D[];
 
   constructor(model: LoadedModel, look: Look = 'Character') {
     this.model = model;
-    this.object.add(model.root);
+    this.object.add(this.stand);
+    this.stand.add(model.root);
     this.mixer = new AnimationMixer(model.root);
     this.joints = bodyJoints(model.root);
     if (model.bonesOnly) {
@@ -82,6 +85,13 @@ export class Rig {
   /** Whether the current clip moves the whole character across the floor. */
   get travels(): boolean {
     return this.traveller !== null;
+  }
+
+  /** Quarter turns forwards, for models that were saved lying on their front. Restarts the clip. */
+  setTurn(turns: number): void {
+    this.stand.rotation.x = (-turns * Math.PI) / 2;
+    if (this.clip) this.play(this.model.clips.indexOf(this.clip));
+    else this.pose(0);
   }
 
   /** How far the character has risen or dropped, for clips such as long falls. The camera should follow it. */

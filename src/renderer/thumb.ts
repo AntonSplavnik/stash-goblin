@@ -4,6 +4,7 @@ import type { ThumbJob } from '../shared/types.ts';
 import { idleClip } from './view/clips.ts';
 import { ImagePlane, loadImage } from './view/image.ts';
 import { disposeModel, EmptyModel, loadModel } from './view/load.ts';
+import { Paint } from './view/paint.ts';
 import { Rig } from './view/rig.ts';
 import { clock, drawWaveform, readWaveform } from './view/sound.ts';
 import { Stage } from './view/stage.ts';
@@ -36,8 +37,11 @@ async function drawModel(job: ThumbJob) {
   stage ??= new Stage(renderer);
   const model = await loadModel(job.url, job.ext, renderer);
   const rig = new Rig(model);
+  const paint = new Paint(model.root, job.ext, renderer);
   rig.addTo(stage.holder);
   try {
+    await paint.apply(job.look);
+    rig.setTurn(job.look?.turn ?? 0);
     // Show a moment from the motion, since mocap files otherwise all look like the same T-pose.
     const clip = model.clips.length === 1 ? 0 : idleClip(model.clips);
     if (rig.hasBones && clip >= 0) {
@@ -51,6 +55,7 @@ async function drawModel(job: ThumbJob) {
     const info = model.bonesOnly || clips === 1 ? clock(model.clips[0]?.duration ?? 0, true) : clips ? `${clips} clips` : '';
     return { canvas: snapshot(), info };
   } finally {
+    paint.dispose();
     rig.dispose();
     disposeModel(model.root);
   }
