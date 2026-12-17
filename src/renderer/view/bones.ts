@@ -18,6 +18,7 @@ export class BoneView {
   private sticks: InstancedMesh;
   private balls: InstancedMesh;
   private thickness = 1;
+  private overlay: boolean;
   private a = new Vector3();
   private b = new Vector3();
   private dir = new Vector3();
@@ -26,6 +27,7 @@ export class BoneView {
   private matrix = new Matrix4();
 
   constructor(root: Object3D, overlay: boolean) {
+    this.overlay = overlay;
     this.joints = bodyJoints(root);
     const shown = new Set(this.joints);
     for (const to of this.joints) {
@@ -68,7 +70,7 @@ export class BoneView {
     turn.identity();
     this.joints.forEach((joint, i) => {
       a.setFromMatrixPosition(joint.matrixWorld);
-      const radius = thickness * (/^head$|[:_]head$/i.test(jointName(joint)) ? 3.2 : isSmall(jointName(joint)) ? 0.45 : 0.9);
+      const radius = thickness * (!this.overlay && /^head$|[:_]head$/i.test(jointName(joint)) ? 3.2 : isSmall(jointName(joint)) ? 0.45 : 0.9);
       this.balls.setMatrixAt(i, matrix.compose(a, turn, scale.setScalar(radius)));
     });
     this.sticks.instanceMatrix.needsUpdate = true;
