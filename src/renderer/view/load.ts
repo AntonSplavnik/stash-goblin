@@ -1,6 +1,6 @@
 import {
   type AnimationClip, Box3, BufferGeometry, Color, type Group, type Light, Loader, LoaderUtils, LoadingManager, type Material, Mesh, MeshBasicMaterial,
-  type MeshPhongMaterial, MeshStandardMaterial, Object3D, SRGBColorSpace, Texture, Vector3, type WebGLRenderer,
+  type MeshPhongMaterial, MeshStandardMaterial, Object3D, PropertyBinding, SRGBColorSpace, Texture, Vector3, type WebGLRenderer,
 } from 'three';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
@@ -21,6 +21,7 @@ import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { extOf, PICTURE_ONLY } from '../../shared/formats.ts';
 import { fixFbxIndentation } from './fbxtext.ts';
+import { isJoint } from './joints.ts';
 
 export interface LoadedModel {
   root: Object3D;
@@ -41,24 +42,39 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
   await textures.settled();
 
   let meshes = 0;
-  let bones = 0;
+  let joints = 0;
   const extras: Object3D[] = [];
   root.traverse((o) => {
     if ((o as Mesh).isMesh) {
       meshes++;
       tidyMesh(o as Mesh);
-    } else if ((o as { isBone?: boolean }).isBone) bones++;
+    } else if (isJoint(o)) joints++;
     else if ((o as Light).isLight || (o as { isCamera?: boolean }).isCamera) extras.push(o);
   });
   // Lights from the artist's scene would fight with ours.
   for (const o of extras) if (!o.children.length) o.removeFromParent();
-  if (!meshes && !bones) throw new Error('There is nothing to show in this file');
+  if (!meshes && !joints) joints = markJoints(root, clips);
+  if (!meshes && !joints) throw new Error('There is nothing to show in this file');
   return {
     root,
     clips: clips.filter((c) => c.tracks.length),
     bonesOnly: !meshes,
     missing: textures.missing,
   };
+}
+
+/** Some motion capture files animate a tree of plain nodes. Treat those as the skeleton. */
+function markJoints(root: Object3D, clips: AnimationClip[]): number {
+  const animated = new Set<Object3D>();
+  for (const clip of clips) {
+    for (const track of clip.tracks) {
+      const node = PropertyBinding.findNode(root, PropertyBinding.parseTrackName(track.name).nodeName) as Object3D | null;
+      if (node && node !== root) animated.add(node);
+    }
+  }
+  if (animated.size < 3) return 0;
+  for (const node of animated) node.userData.joint = true;
+  return animated.size;
 }
 
 async function parse(
@@ -311,7 +327,7 @@ export function describeModel(root: Object3D, box: Box3): ModelFacts {
   let vertices = 0;
   let bones = 0;
   root.traverse((o) => {
-    if ((o as { isBone?: boolean }).isBone) bones++;
+    if (isJoint(o)) bones++;
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
     const count = mesh.geometry.attributes.position?.count ?? 0;
