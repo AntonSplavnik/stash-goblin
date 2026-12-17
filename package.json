@@ -1,0 +1,29 @@
+{
+  "name": "stash-goblin",
+  "productName": "Stash Goblin",
+  "version": "0.1.0",
+  "description": "Local browser for game assets: models, animations, textures and sounds",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "smoke": "electron-vite build && node scripts/smoke.mjs",
+    "package": "electron-vite build && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "electron": "^45.8.1",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.66.0",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
