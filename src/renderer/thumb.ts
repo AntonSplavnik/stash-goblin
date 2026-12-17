@@ -1,6 +1,7 @@
 import { WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../shared/formats.ts';
 import type { ThumbJob } from '../shared/types.ts';
+import { idleClip } from './view/clips.ts';
 import { ImagePlane, loadImage } from './view/image.ts';
 import { disposeModel, loadModel } from './view/load.ts';
 import { Rig } from './view/rig.ts';
@@ -38,8 +39,7 @@ async function drawModel(job: ThumbJob) {
   rig.addTo(stage.holder);
   try {
     // Show a moment from the motion, since mocap files otherwise all look like the same T-pose.
-    const idle = model.clips.findIndex((c) => /idle/i.test(c.name));
-    const clip = model.clips.length === 1 ? 0 : idle;
+    const clip = model.clips.length === 1 ? 0 : idleClip(model.clips);
     if (rig.hasBones && clip >= 0) {
       rig.play(clip);
       rig.pose(rig.duration * 0.4);
