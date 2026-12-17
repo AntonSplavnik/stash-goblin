@@ -1,4 +1,4 @@
-import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Object3D, PropertyBinding, Vector3 } from 'three';
+import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Mesh, type Object3D, PropertyBinding, Vector3 } from 'three';
 import { BoneView } from './bones.ts';
 import type { LoadedModel } from './load.ts';
 
@@ -49,6 +49,14 @@ export class Rig {
     let found = false;
     this.model.root.traverse((o) => {
       found ||= !!(o as { isBone?: boolean }).isBone;
+    });
+    return found;
+  }
+
+  private get hasShapes(): boolean {
+    let found = false;
+    this.model.root.traverse((o) => {
+      found ||= !!(o as Mesh).morphTargetInfluences?.length;
     });
     return found;
   }
@@ -128,7 +136,8 @@ export class Rig {
 
   /** The space the model takes up right now. */
   poseBounds(): Box3 {
-    if (!this.model.bonesOnly) return new Box3().setFromObject(this.model.root);
+    // For a face with blend shapes the quick measurement covers every possible expression at once.
+    if (!this.model.bonesOnly) return new Box3().setFromObject(this.model.root, this.hasShapes);
     return new Box3().setFromPoints((this.bones?.joints ?? []).map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
   }
 
