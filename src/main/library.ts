@@ -4,8 +4,11 @@ import { type Dirent, type FSWatcher, watch } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { extOf, KIND_BY_EXT, TEXTURE_EXTS } from '../shared/formats.ts';
-import { type Asset, type Category, type Folder, isPlain, type Kind, type Look, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
+import { extOf, KIND_BY_EXT, PICTURE_ONLY, TEXTURE_EXTS } from '../shared/formats.ts';
+import {
+  type Asset, type Category, type Folder, isPlain, type Kind, type Look, type LookPart, PLAIN_LOOK, type Query, type QueryResult, type Root,
+  type Sort, type SpreadResult,
+} from '../shared/types.ts';
 import { sniffModel } from './sniff.ts';
 
 /** Raise this to redraw every thumbnail after changing how they look. */
@@ -51,6 +54,7 @@ export class Library extends EventEmitter {
   private skipped = new Set<string>();
   private nextId = 1;
   private looks = new Map<string, Look>();
+  private beforeSpread: [id: number, look: Look | null][] = [];
 
   private sorted = new Map<Sort, Row[]>();
   private folders: Map<string, { count: number; children: Set<string> }> | null = null;
@@ -224,23 +228,60 @@ export class Library extends EventEmitter {
   /** Remembers how to show a model. It survives the file changing, and the folder being removed and added again. */
   setLook(id: number, wanted: Look): void {
     const row = this.rows.get(id);
-    if (!row) return;
-    const look = this.checkLook(wanted);
-    if (JSON.stringify(look) === JSON.stringify(row.look)) return;
-    if (look) {
-      this.looks.set(row.path, look);
-      this.db.prepare('INSERT OR REPLACE INTO looks (path, look) VALUES (?, ?)').run(row.path, JSON.stringify(look));
-    } else {
-      this.looks.delete(row.path);
-      this.db.prepare('DELETE FROM looks WHERE path = ?').run(row.path);
-    }
-    const old = row.key;
-    row.look = look;
-    // A new key keeps the browser from showing its cached copy of the old picture.
-    row.key = thumbKey(row.path, row.size, row.mtime, look);
-    this.setThumb(id, row.key, 0, '');
-    this.emit('removed', [old]);
+    if (row) this.writeLooks([[row, this.checkLook(wanted)]]);
+  }
+
+  /** Gives every other model in the same folder the same turn, or the same image. */
+  spreadLook(id: number, part: LookPart): SpreadResult {
+    const source = this.rows.get(id);
+    if (!source) return { folder: '', others: 0, changed: 0 };
+    const folder = dirname(source.path);
+    const from = source.look ?? PLAIN_LOOK;
+    const others = [...this.rows.values()].filter(
+      (r) => r !== source && dirname(r.path) === folder && r.kind === 'model' && !PICTURE_ONLY.has(r.ext) && (part === 'turn' || r.mesh),
+    );
+    const before = others.map((r): [Row, Look | null] => [r, r.look]);
+    const changed = this.writeLooks(
+      others.map((r) => {
+        const look = r.look ?? PLAIN_LOOK;
+        return [r, this.checkLook(part === 'turn' ? { ...look, turn: from.turn } : { ...look, flip: from.flip, paint: samePaint(from, look) })];
+      }),
+    );
+    this.beforeSpread = before.filter(([r]) => changed.has(r.id)).map(([r, look]) => [r.id, look]);
+    return { folder: basename(folder), others: others.length, changed: changed.size };
+  }
+
+  /** Puts back how the models looked before the last spread. */
+  undoSpread(): void {
+    this.writeLooks(this.beforeSpread.flatMap(([id, look]) => (this.rows.has(id) ? [[this.rows.get(id)!, look]] : [])));
+    this.beforeSpread = [];
+  }
+
+  /** Saves looks and marks those models for a new thumbnail. Returns the ids that really changed. */
+  private writeLooks(looks: [Row, Look | null][]): Set<number> {
+    const changed = looks.filter(([row, look]) => JSON.stringify(look) !== JSON.stringify(row.look));
+    if (!changed.length) return new Set();
+    const save = this.db.prepare('INSERT OR REPLACE INTO looks (path, look) VALUES (?, ?)');
+    const forget = this.db.prepare('DELETE FROM looks WHERE path = ?');
+    const oldKeys = changed.map(([row]) => row.key);
+    this.transaction(() => {
+      for (const [row, look] of changed) {
+        if (look) {
+          this.looks.set(row.path, look);
+          save.run(row.path, JSON.stringify(look));
+        } else {
+          this.looks.delete(row.path);
+          forget.run(row.path);
+        }
+        row.look = look;
+        // A new key keeps the browser from showing its cached copy of the old picture.
+        row.key = thumbKey(row.path, row.size, row.mtime, look);
+        this.setThumb(row.id, row.key, 0, '');
+      }
+    });
+    this.emit('removed', oldKeys);
     this.touch();
+    return new Set(changed.map(([row]) => row.id));
   }
 
   /** Looks come from a page, so only keep what makes sense. Null means there's nothing to remember. */
@@ -535,6 +576,16 @@ export class Library extends EventEmitter {
     const node = this.tree().get(path);
     return { path, name: basename(path), count: node?.count ?? 0, hasChildren: !!node?.children.size };
   }
+}
+
+/**
+ * Copies the image for the whole model. Images on single parts stay where they are, since part 7
+ * is something else on every model. With no images at all, it clears the others too.
+ */
+function samePaint(from: Look, to: Look): Look['paint'] {
+  const whole = from.paint['*'];
+  if (whole) return { ...to.paint, '*': whole };
+  return Object.keys(from.paint).length ? to.paint : {};
 }
 
 function thumbKey(path: string, size: number, mtime: number, look: Look | null): string {

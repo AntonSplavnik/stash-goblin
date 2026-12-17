@@ -1,5 +1,5 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
-import type { Asset, Folder, Look, Query, QueryResult, Root, ThumbJob, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Asset, Folder, Look, LookPart, Query, QueryResult, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 
 const listen = <T>(channel: string) => (run: (data: T) => void): void => {
   ipcRenderer.on(channel, (_event: IpcRendererEvent, data: T) => run(data));
@@ -17,6 +17,8 @@ const api = {
   wantThumbs: (ids: number[], from: 'panel' | 'grid' = 'grid'): Promise<void> => ipcRenderer.invoke('want-thumbs', ids, from),
   nearbyTextures: (id: number, text: string): Promise<Asset[]> => ipcRenderer.invoke('nearby-textures', id, text),
   setLook: (id: number, look: Look): Promise<void> => ipcRenderer.invoke('set-look', id, look),
+  spreadLook: (id: number, part: LookPart): Promise<SpreadResult> => ipcRenderer.invoke('spread-look', id, part),
+  undoSpread: (): Promise<void> => ipcRenderer.invoke('undo-spread'),
   drag: (id: number): Promise<void> => ipcRenderer.invoke('drag', id),
   menu: (id: number): Promise<void> => ipcRenderer.invoke('menu', id),
   open: (id: number): Promise<void> => ipcRenderer.invoke('open', id),

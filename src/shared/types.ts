@@ -16,6 +16,16 @@ export interface Look {
   paint: Record<string, string>;
 }
 
+/** Which half of a look to copy to the rest of a folder. */
+export type LookPart = 'turn' | 'paint';
+
+export interface SpreadResult {
+  folder: string;
+  /** Other models in the folder, and how many of them now look different. */
+  others: number;
+  changed: number;
+}
+
 export const PLAIN_LOOK: Look = { turn: 0, flip: false, paint: {} };
 export const isPlain = (look: Look): boolean => !look.turn && !Object.keys(look.paint).length;
 
