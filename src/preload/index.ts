@@ -1,0 +1,29 @@
+import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
+import type { Asset, Folder, Query, QueryResult, Root, ThumbJob, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+
+const listen = <T>(channel: string) => (run: (data: T) => void): void => {
+  ipcRenderer.on(channel, (_event: IpcRendererEvent, data: T) => run(data));
+};
+
+const api = {
+  roots: (): Promise<Root[]> => ipcRenderer.invoke('roots'),
+  addRoots: (): Promise<void> => ipcRenderer.invoke('add-roots'),
+  removeRoot: (path: string): Promise<void> => ipcRenderer.invoke('remove-root', path),
+  rescan: (): Promise<void> => ipcRenderer.invoke('rescan'),
+  children: (path: string): Promise<Folder[]> => ipcRenderer.invoke('children', path),
+  query: (q: Query): Promise<QueryResult> => ipcRenderer.invoke('query', q),
+  assets: (ids: number[]): Promise<Asset[]> => ipcRenderer.invoke('assets', ids),
+  wantThumbs: (ids: number[]): Promise<void> => ipcRenderer.invoke('want-thumbs', ids),
+  drag: (id: number): Promise<void> => ipcRenderer.invoke('drag', id),
+  menu: (id: number): Promise<void> => ipcRenderer.invoke('menu', id),
+  reveal: (id: number): Promise<void> => ipcRenderer.invoke('reveal', id),
+  onChanged: listen<void>('changed'),
+  onThumb: listen<ThumbUpdate>('thumb'),
+
+  // Used by the hidden thumbnail windows.
+  onThumbJob: listen<ThumbJob>('thumb:job'),
+  thumbDone: (result: ThumbResult): void => ipcRenderer.send('thumb:done', result),
+};
+
+export type Api = typeof api;
+contextBridge.exposeInMainWorld('stash', api);

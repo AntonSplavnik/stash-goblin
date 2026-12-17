@@ -1,0 +1,156 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, nativeImage, session, shell } from 'electron';
+import type { Query, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import { THUMB_READY } from '../shared/types.ts';
+import { Library } from './library.ts';
+import { registerScheme, serve } from './protocol.ts';
+import { Thumbnailer } from './thumbs.ts';
+
+// Lets the smoke test run without touching the real library.
+if (process.env.STASH_GOBLIN_DATA) app.setPath('userData', process.env.STASH_GOBLIN_DATA);
+
+registerScheme();
+
+const DEV_URL = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+const page = (name: string) => (DEV_URL ? `${DEV_URL}/${name}` : `stash://app/${name}`);
+const webPreferences: Electron.WebPreferences = {
+  preload: join(import.meta.dirname, '../preload/index.cjs'),
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+};
+
+let library: Library;
+let thumbs: Thumbnailer;
+let window: BrowserWindow | null = null;
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => window?.focus());
+  app.whenReady().then(start);
+}
+
+// No page here ever needs to open another site or window.
+app.on('web-contents-created', (_e, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', (e) => e.preventDefault());
+});
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+app.on('before-quit', () => thumbs?.close());
+app.on('will-quit', () => library?.close());
+
+function start(): void {
+  const data = app.getPath('userData');
+  mkdirSync(data, { recursive: true });
+  library = new Library(join(data, 'library.db'));
+  thumbs = new Thumbnailer(library, join(data, 'thumbnails'), webPreferences, page('thumb.html'));
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, allow) => allow(false));
+  serve(library, thumbs, join(import.meta.dirname, '../renderer'));
+
+  library.on('changed', announce);
+  thumbs.on('ready', (update: ThumbUpdate) => send('thumb', update));
+  handle();
+  openWindow();
+  app.on('activate', () => window ?? openWindow());
+  library.scanAll().catch((e) => console.error('Scan failed', e));
+}
+
+function openWindow(): void {
+  window = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 900,
+    minHeight: 560,
+    show: false,
+    title: 'Stash Goblin',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 18, y: 18 },
+    backgroundColor: '#16181a',
+    webPreferences,
+  });
+  window.once('ready-to-show', () => window?.show());
+  window.on('closed', () => {
+    window = null;
+    thumbs.want([]);
+  });
+  window.loadURL(page('index.html'));
+}
+
+function send(channel: string, data?: unknown): void {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, data);
+}
+
+/** Scans report changes constantly. The interface only needs to hear a few times a second. */
+let announcing: NodeJS.Timeout | undefined;
+function announce(): void {
+  announcing ??= setTimeout(() => {
+    announcing = undefined;
+    send('changed');
+  }, 250);
+}
+
+function handle(): void {
+  /** Only the main window may call these. */
+  const on = <A extends unknown[], R>(channel: string, run: (...args: A) => R) =>
+    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args) => {
+      if (event.sender !== window?.webContents) throw new Error('Unexpected sender');
+      return run(...(args as A));
+    });
+  const pathOf = (id: number) => library.get(id)?.path;
+
+  on('roots', () => library.roots());
+  on('children', (path: string) => library.children(String(path)));
+  on('query', (q: Query) => library.query(q));
+  on('assets', (ids: number[]) => library.assets(ids));
+  on('want-thumbs', (ids: number[]) => thumbs.want(ids));
+  on('rescan', () => {
+    library.scanAll().catch((e) => console.error('Scan failed', e));
+  });
+
+  on('add-roots', async () => {
+    const { filePaths } = await dialog.showOpenDialog(window!, {
+      title: 'Add library folders',
+      message: 'Choose one or more folders that hold your assets',
+      buttonLabel: 'Add to library',
+      properties: ['openDirectory', 'multiSelections'],
+    });
+    addRoots(filePaths);
+  });
+  on('remove-root', (path: string) => library.removeRoot(path));
+
+  on('drag', async (id: number) => {
+    const asset = library.get(id);
+    if (!asset || !window) return;
+    const thumb = asset.thumb === THUMB_READY ? nativeImage.createFromPath(thumbs.file(asset.key)) : nativeImage.createEmpty();
+    const icon = thumb.isEmpty() ? await app.getFileIcon(asset.path) : thumb;
+    window.webContents.startDrag({ file: asset.path, icon: icon.resize({ width: 64 }) });
+  });
+
+  on('menu', (id: number) => {
+    const path = pathOf(id);
+    if (!path) return;
+    Menu.buildFromTemplate([
+      { label: 'Show in Finder', click: () => shell.showItemInFolder(path) },
+      { label: 'Open in default app', click: () => void shell.openPath(path) },
+      { type: 'separator' },
+      { label: 'Copy path', click: () => clipboard.writeText(path) },
+    ]).popup();
+  });
+  on('reveal', (id: number) => {
+    const path = pathOf(id);
+    if (path) shell.showItemInFolder(path);
+  });
+
+  ipcMain.on('thumb:done', (event, result: ThumbResult) => thumbs.receive(event.sender, result));
+}
+
+async function addRoots(paths: string[]): Promise<void> {
+  for (const path of paths) await library.addRoot(path).catch((e) => console.error('Could not scan', path, e));
+}
+
+if (process.env.STASH_GOBLIN_ROOTS) {
+  app.whenReady().then(() => addRoots(process.env.STASH_GOBLIN_ROOTS!.split(':')));
+}
