@@ -36,8 +36,15 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Space | Play or pause |
 | F | Fit the preview in view |
 | Cmd+F | Search |
+| ? | Show all shortcuts |
 
-Drag a card into Finder, Blender or Unity to use the file. Right-click it for Show in Finder and Copy path.
+With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a
+sound, and plus and minus zoom.
+
+The slider next to the search box sets the thumbnail size. All the way left shows a list with full names.
+
+Drag a file into Finder, Blender or Unity to use it there. The links under the preview show it in Finder, open it in
+its default app or copy its path.
 
 ## How it's built
 
