@@ -1,6 +1,6 @@
 import type { Category, Query, Sort } from '../shared/types.ts';
 import { h, icon, number, remembered } from './ui/dom.ts';
-import { Grid } from './ui/grid.ts';
+import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { Viewer } from './ui/viewer.ts';
 
@@ -24,7 +24,12 @@ grid.onSelect = (asset) => void viewer.show(asset);
 const search = h('input', { type: 'search', placeholder: 'Search names and folders', spellcheck: false, aria: { label: 'Search' } });
 const sort = h('select', { title: 'Sort', aria: { label: 'Sort' } });
 for (const [value, label] of SORTS) sort.append(h('option', { value, selected: value === query.sort }, label));
-const size = h('input', { type: 'range', min: '84', max: '260', value: String(cardSize.get()), title: 'Thumbnail size', aria: { label: 'Thumbnail size' } });
+// The last stretch on the left is the list, wide enough to hit without aiming.
+const LIST_STOP = SMALLEST_CARD - 24;
+const size = h('input', {
+  type: 'range', min: String(LIST_STOP), max: String(LARGEST_CARD), value: String(cardSize.get()),
+  title: 'Thumbnail size. All the way left shows a list.', aria: { label: 'Thumbnail size' },
+});
 const chips = h('div', { class: 'chips', role: 'group', aria: { label: 'File formats' } });
 const blank = h('div', { class: 'blank' });
 browser.append(
@@ -55,6 +60,9 @@ sort.onchange = () => {
 size.oninput = () => {
   cardSize.set(Number(size.value));
   grid.setCellWidth(Number(size.value));
+};
+size.onchange = () => {
+  if (Number(size.value) < SMALLEST_CARD) size.value = String(LIST_STOP);
 };
 
 // ---- searching

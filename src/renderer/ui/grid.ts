@@ -1,9 +1,15 @@
 import { type Asset, THUMB_FAILED, THUMB_READY, type ThumbUpdate } from '../../shared/types.ts';
-import { h, icon, type IconName } from './dom.ts';
+import { fileSize, h, icon, type IconName } from './dom.ts';
 
 const GAP = 10;
 const PADDING = 16;
+/** Room above the first row for its focus ring. */
+const TOP = 2;
 const LABEL_HEIGHT = 48;
+const LIST_ROW = 34;
+/** Card widths for the size slider. Below the smallest card, the grid turns into a list. */
+export const SMALLEST_CARD = 84;
+export const LARGEST_CARD = 260;
 /** Rows kept ready above and below the visible ones. */
 const SPARE_ROWS = 2;
 
@@ -13,12 +19,14 @@ interface Card {
   name: HTMLElement;
   ext: HTMLElement;
   info: HTMLElement;
+  folder: HTMLElement;
+  bytes: HTMLElement;
   id: number;
   /** What the card currently shows, to avoid redrawing it for nothing. */
   state: string;
 }
 
-/** A scrolling grid that only ever builds the cards on screen, however many assets there are. */
+/** A scrolling grid or list that only ever builds the cards on screen, however many assets there are. */
 export class Grid {
   readonly element: HTMLElement;
   onSelect: (asset: Asset | null) => void = () => {};
@@ -44,9 +52,17 @@ export class Grid {
   }
 
   setCellWidth(width: number): void {
+    // Stay at the same place in the library while the rows change size around it.
+    const top = Math.floor(this.element.scrollTop / this.rowHeight) * this.columns;
     this.cellWidth = width;
     this.layout();
+    this.element.scrollTop = Math.floor(top / this.columns) * this.rowHeight;
     this.reveal();
+    this.draw();
+  }
+
+  private get isList(): boolean {
+    return this.cellWidth < SMALLEST_CARD;
   }
 
   /** Shows a new list. The selection stays on the same asset if it's still there. */
@@ -70,7 +86,7 @@ export class Grid {
   }
 
   private get rowHeight(): number {
-    return this.size + LABEL_HEIGHT + GAP;
+    return this.isList ? LIST_ROW : this.size + LABEL_HEIGHT + GAP;
   }
 
   private get size(): number {
@@ -81,7 +97,8 @@ export class Grid {
   private layout(): void {
     const width = this.element.clientWidth - PADDING * 2;
     if (width <= 0) return;
-    this.columns = Math.max(1, Math.floor((width + GAP) / (this.cellWidth + GAP)));
+    this.element.classList.toggle('list', this.isList);
+    this.columns = this.isList ? 1 : Math.max(1, Math.floor((width + GAP) / (this.cellWidth + GAP)));
     this.sheet.style.height = `${Math.ceil(this.ids.length / this.columns) * this.rowHeight + PADDING}px`;
     this.draw();
   }
@@ -121,9 +138,10 @@ export class Grid {
         this.sheet.append(card.element);
       }
       const x = PADDING + (i % columns) * (size + GAP);
-      const y = Math.floor(i / columns) * rowHeight + 2;
-      card.element.style.cssText = `width:${size}px;height:${size + LABEL_HEIGHT}px;transform:translate(${x}px,${y}px)`;
-      card.shot.style.height = `${size}px`;
+      const y = Math.floor(i / columns) * rowHeight + TOP;
+      const height = this.isList ? LIST_ROW : size + LABEL_HEIGHT;
+      card.element.style.cssText = `width:${size}px;height:${height}px;transform:translate(${x}px,${y}px)`;
+      card.shot.style.height = this.isList ? '' : `${size}px`;
       card.element.setAttribute('aria-selected', String(i === this.selected));
       const asset = this.assets.get(id);
       if (asset) this.fill(card, asset);
@@ -167,8 +185,11 @@ export class Grid {
     const name = h('span', { class: 'name' });
     const ext = h('span', { class: 'ext' });
     const info = h('span', { class: 'info' });
-    const element = h('div', { class: 'card', role: 'option', draggable: true }, shot, name, h('span', { class: 'meta' }, ext, info));
-    const card: Card = { element, shot, name, ext, info, id: 0, state: '' };
+    // The folder and file size only show in the list, where there's room for them.
+    const folder = h('span', { class: 'folder' });
+    const bytes = h('span', { class: 'bytes' });
+    const element = h('div', { class: 'card', role: 'option', draggable: true }, shot, name, h('span', { class: 'meta' }, folder, ext, info, bytes));
+    const card: Card = { element, shot, name, ext, info, folder, bytes, id: 0, state: '' };
     element.onmousedown = (e) => {
       if (e.button === 0 || e.button === 2) this.select(this.ids.indexOf(card.id));
     };
@@ -192,6 +213,8 @@ export class Grid {
     card.name.textContent = asset.name.slice(0, asset.name.length - asset.ext.length - 1).replace(/[_\-.]/g, '$&\u200b');
     card.ext.textContent = asset.ext;
     card.info.textContent = asset.info;
+    card.folder.textContent = asset.path.split('/').slice(-3, -1).join('/');
+    card.bytes.textContent = fileSize(asset.size);
     if (asset.thumb === THUMB_READY) {
       const image = h('img', { alt: '', draggable: false });
       image.src = `stash://thumb/${asset.key}`;
@@ -207,7 +230,7 @@ export class Grid {
   private reveal(): void {
     if (this.selected < 0) return;
     const top = Math.floor(this.selected / this.columns) * this.rowHeight;
-    const bottom = top + this.rowHeight;
+    const bottom = top + this.rowHeight + TOP;
     const view = this.element;
     if (top < view.scrollTop) view.scrollTop = top;
     else if (bottom > view.scrollTop + view.clientHeight) view.scrollTop = bottom - view.clientHeight;
