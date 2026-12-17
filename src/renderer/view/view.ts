@@ -21,4 +21,8 @@ export interface View {
   /** Resets pan and zoom. */
   frame?(): void;
   togglePlay?(): void;
+  /** Arrow keys: turn a model, move an image, skip through a sound. Each step is -1, 0 or 1. */
+  nudge?(x: number, y: number): void;
+  /** Plus and minus keys. Above 1 moves closer. */
+  zoom?(factor: number): void;
 }

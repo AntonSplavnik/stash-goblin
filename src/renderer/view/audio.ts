@@ -89,6 +89,10 @@ export class SoundView implements View {
     this.dirty = true;
   }
 
+  nudge(x: number): void {
+    this.seek(Math.min(this.duration, Math.max(0, this.audio.currentTime + x * Math.max(0.1, this.duration / 20))));
+  }
+
   togglePlay(): void {
     this.player.toggle();
   }

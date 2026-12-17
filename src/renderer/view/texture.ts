@@ -70,6 +70,17 @@ export class TextureView implements View {
     this.changed();
   }
 
+  nudge(x: number, y: number): void {
+    this.plane.center.x += (x * 60 * devicePixelRatio) / this.plane.zoom;
+    this.plane.center.y += (y * 60 * devicePixelRatio) / this.plane.zoom;
+    this.fitted = false;
+    this.dirty = true;
+  }
+
+  zoom(factor: number): void {
+    if (this.image) this.zoomAt(this.middle(), factor);
+  }
+
   resize(): void {
     if (this.fitted) this.frame();
     this.dirty = true;

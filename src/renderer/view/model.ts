@@ -1,7 +1,7 @@
-import { type Material, type Mesh, type Object3D, Vector2, type WebGLRenderer } from 'three';
+import { type Material, type Mesh, type Object3D, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Asset } from '../../shared/types.ts';
-import { choice, h, number, remembered, toggle } from '../ui/dom.ts';
+import { choice, h, number, plural, remembered, toggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
 import { firstClip, isStill } from './clips.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
@@ -9,6 +9,9 @@ import { type Look, LOOKS, Rig } from './rig.ts';
 import { Stage } from './stage.ts';
 import { assetUrl } from '../../shared/formats.ts';
 import type { Shown, View } from './view.ts';
+
+const TURN = Math.PI / 24;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const SHADING = ['Textured', 'Clay', 'Wireframe'] as const;
 type Shading = (typeof SHADING)[number];
@@ -140,6 +143,27 @@ export class ModelView implements View {
     this.followed = rise;
   }
 
+  nudge(x: number, y: number): void {
+    this.moveCamera((s) => {
+      s.theta -= x * TURN;
+      s.phi = Math.min(Math.PI - 0.05, Math.max(0.05, s.phi + y * TURN));
+    });
+  }
+
+  zoom(factor: number): void {
+    this.moveCamera((s) => (s.radius /= factor));
+  }
+
+  private moveCamera(change: (around: Spherical) => void): void {
+    const { target } = this.controls;
+    const { camera } = this.stage;
+    const around = new Spherical().setFromVector3(camera.position.clone().sub(target));
+    change(around);
+    camera.position.copy(target).add(new Vector3().setFromSpherical(around));
+    camera.lookAt(target);
+    this.dirty = true;
+  }
+
   togglePlay(): void {
     if (this.rig?.clip) this.player.toggle();
   }
@@ -181,7 +205,8 @@ export class ModelView implements View {
     this.rig.play(index);
     this.frame();
     this.seek(0);
-    this.player.setPlaying(!!this.rig.clip && !isStill(this.rig.clip));
+    // People who ask their system for less motion press play themselves.
+    this.player.setPlaying(!!this.rig.clip && !isStill(this.rig.clip) && !reducedMotion.matches);
     [...this.clips.children].forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
     // The list is still hidden while a model loads, so wait until it has a size.
     requestAnimationFrame(() => this.clips.children[index]?.scrollIntoView({ block: 'nearest' }));
@@ -251,5 +276,3 @@ export class ModelView implements View {
     this.originals.clear();
   }
 }
-
-const plural = (n: number, word: string) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
