@@ -26,8 +26,8 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
   person with two arms and two legs show as bones.
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - Models that came without textures can wear any image from your library: open Textures under the preview, click a part
-  and choose one. Stand upright turns models that were saved lying down. The app remembers both per model and never
-  changes the file.
+  and choose one. Stand upright turns models that were saved lying down. Both can be copied to every model in the same folder, with
+  Undo. The app remembers them per model and never changes the file.
 - AIFF files are listed but can't be played.
 - Unreal `.uasset` and Unity `.mat` files aren't supported yet.
 
