@@ -111,7 +111,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 .placeholder { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; text-align: center; }
 .placeholder .icon { width: 26px; height: 26px; }
 .placeholder.waiting { opacity: 0.45; }
-.name { display: block; margin: 3px 2px 0; font-size: 12px; line-height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 4px 2px 1px; font-size: 12px; line-height: 14px; overflow: hidden; overflow-wrap: anywhere; }
 .meta { display: flex; justify-content: space-between; gap: 6px; margin: 0 2px; font-size: 10.5px; line-height: 13px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .card[data-kind='model'] .ext { color: var(--model); }
 .card[data-kind='animation'] .ext { color: var(--animation); }

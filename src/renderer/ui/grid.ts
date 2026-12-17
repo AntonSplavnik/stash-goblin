@@ -3,7 +3,7 @@ import { h, icon, type IconName } from './dom.ts';
 
 const GAP = 10;
 const PADDING = 16;
-const LABEL_HEIGHT = 34;
+const LABEL_HEIGHT = 48;
 /** Rows kept ready above and below the visible ones. */
 const SPARE_ROWS = 2;
 
@@ -188,7 +188,8 @@ export class Grid {
     const category: IconName = asset.kind === 'model' && !asset.mesh ? 'animation' : asset.kind;
     card.element.dataset.kind = category;
     card.element.title = asset.name;
-    card.name.textContent = asset.name.slice(0, asset.name.length - asset.ext.length - 1);
+    // An invisible space after each separator lets long names wrap where a person would break them.
+    card.name.textContent = asset.name.slice(0, asset.name.length - asset.ext.length - 1).replace(/[_\-.]/g, '$&\u200b');
     card.ext.textContent = asset.ext;
     card.info.textContent = asset.info;
     if (asset.thumb === THUMB_READY) {
