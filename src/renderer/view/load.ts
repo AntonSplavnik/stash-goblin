@@ -32,6 +32,9 @@ export interface LoadedModel {
   missing: string[];
 }
 
+/** The file is fine but has nothing in it. Exporters leave these behind for objects that only held settings. */
+export class EmptyModel extends Error {}
+
 const TEXTURE_WAIT_MS = 10_000;
 const PLAIN = 0xb9bdb6;
 
@@ -54,7 +57,7 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
   // Lights from the artist's scene would fight with ours.
   for (const o of extras) if (!o.children.length) o.removeFromParent();
   if (!meshes && !joints) joints = markJoints(root, clips);
-  if (!meshes && !joints) throw new Error('There is nothing to show in this file');
+  if (!meshes && !joints) throw new EmptyModel('It holds a name, but no model, bones or animation.');
   return {
     root,
     clips: clips.filter((c) => c.tracks.length),

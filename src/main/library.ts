@@ -9,7 +9,7 @@ import type { Asset, Category, Folder, Kind, Query, QueryResult, Root, Sort } fr
 import { sniffModel } from './sniff.ts';
 
 /** Raise this to redraw every thumbnail after changing how they look. */
-const THUMB_VERSION = 3;
+const THUMB_VERSION = 4;
 const SCAN_PARALLEL = 24;
 const WATCH_DELAY_MS = 800;
 

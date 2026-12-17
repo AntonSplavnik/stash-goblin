@@ -3,7 +3,7 @@ import { PICTURE_ONLY } from '../shared/formats.ts';
 import type { ThumbJob } from '../shared/types.ts';
 import { idleClip } from './view/clips.ts';
 import { ImagePlane, loadImage } from './view/image.ts';
-import { disposeModel, loadModel } from './view/load.ts';
+import { disposeModel, EmptyModel, loadModel } from './view/load.ts';
 import { Rig } from './view/rig.ts';
 import { clock, drawWaveform, readWaveform } from './view/sound.ts';
 import { Stage } from './view/stage.ts';
@@ -23,7 +23,7 @@ window.stash.onThumbJob(async (job) => {
     const blob = await toBlob(canvas);
     window.stash.thumbDone({ id: job.id, image: await blob.arrayBuffer(), info, error: '' });
   } catch (e) {
-    window.stash.thumbDone({ id: job.id, image: null, info: '', error: e instanceof Error ? e.message : String(e) });
+    window.stash.thumbDone({ id: job.id, image: null, info: e instanceof EmptyModel ? 'Empty file' : '', error: e instanceof Error ? e.message : String(e) });
   }
 });
 
