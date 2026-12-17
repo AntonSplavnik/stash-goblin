@@ -4,8 +4,11 @@ import type { Asset } from '../../shared/types.ts';
 import { SoundView } from '../view/audio.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
+import { EmptyModel } from '../view/load.ts';
 import type { View } from '../view/view.ts';
-import { fileSize, h, icon } from './dom.ts';
+import { fileSize, h } from './dom.ts';
+import { welcomeTips } from './tips.ts';
+import { toast } from './toast.ts';
 
 /** Holding an arrow key flies past many assets, so wait for a pause before loading one. */
 const SETTLE_MS = 70;
@@ -15,12 +18,15 @@ const SPINNER_MS = 250;
 export class Viewer {
   private name = h('h1');
   private path = h('p', { class: 'path' });
-  private reveal = h('button', { class: 'small', title: 'Show in Finder', aria: { label: 'Show in Finder' } }, icon('reveal'));
-  private screen = h('div', { class: 'screen' });
+  private screen = h('div', {
+    class: 'screen', role: 'application', tabIndex: 0,
+    aria: { label: 'Preview. Arrow keys turn or move it, plus and minus zoom.' },
+  });
   private message = h('div', { class: 'message', role: 'status' });
   private controls = h('div', { class: 'controls' });
   private facts = h('p', { class: 'facts' });
   private warning = h('p', { class: 'warning' });
+  private actions = this.fileActions();
   private renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   private models: ModelView;
   private textures: TextureView;
@@ -35,10 +41,10 @@ export class Viewer {
     this.models = new ModelView(this.renderer);
     this.textures = new TextureView(this.renderer);
     this.screen.append(this.renderer.domElement, this.sounds.canvas, this.message);
-    this.reveal.onclick = () => this.asset && window.stash.reveal(this.asset.id);
+    this.screen.onkeydown = (e) => this.move(e);
     parent.append(
-      h('header', {}, h('div', { class: 'title' }, this.name, this.path), this.reveal),
-      this.screen, this.controls, h('footer', {}, this.facts, this.warning),
+      h('header', { class: 'title' }, this.name, this.path),
+      this.screen, this.controls, h('footer', {}, this.facts, this.warning, this.actions),
     );
     new ResizeObserver(() => this.resize()).observe(this.screen);
     const loop = (now: number) => {
@@ -53,7 +59,7 @@ export class Viewer {
     const turn = ++this.turn;
     const current = () => turn === this.turn;
     this.asset = asset;
-    this.reveal.hidden = !asset;
+    this.actions.hidden = !asset;
     this.name.textContent = asset?.name ?? '';
     this.name.title = asset?.name ?? '';
     // The marks stop the browser from moving the leading slash when it shortens the start of the path.
@@ -61,7 +67,7 @@ export class Viewer {
     this.path.title = asset?.path ?? '';
     if (!asset) {
       this.use(null);
-      this.say('Select an asset to see it here');
+      this.say(welcomeTips());
       this.facts.textContent = '';
       this.warning.textContent = '';
       return;
@@ -86,7 +92,7 @@ export class Viewer {
       view.clear();
       this.controls.hidden = true;
       this.screen.classList.add('empty');
-      this.say(`Can’t preview this file. ${e instanceof Error ? e.message : ''}`);
+      this.say(this.explain(e));
       this.facts.textContent = `${asset.ext.toUpperCase()}  ·  ${fileSize(asset.size)}`;
       this.warning.textContent = '';
     } finally {
@@ -102,6 +108,43 @@ export class Viewer {
     return true;
   }
 
+  private fileActions(): HTMLElement {
+    const action = (label: string, run: (id: number) => void) => {
+      const button = h('button', { class: 'link' }, label);
+      button.onclick = () => this.asset && run(this.asset.id);
+      return button;
+    };
+    return h('div', { class: 'actions' },
+      action('Show in Finder', (id) => void window.stash.reveal(id)),
+      action('Open in default app', (id) => void window.stash.open(id)),
+      action('Copy path', async (id) => {
+        await window.stash.copyPath(id);
+        toast('Path copied');
+      }));
+  }
+
+  private explain(e: unknown): HTMLElement {
+    const empty = e instanceof EmptyModel;
+    return h('div', { class: 'problem' },
+      h('h2', {}, empty ? 'This file is empty' : 'Unable to preview this file'),
+      h('p', {}, e instanceof Error ? e.message : ''),
+      h('p', {}, empty
+        ? 'The model it points to is often in another folder, such as “Mesh”. Try searching for part of its name.'
+        : 'Another app may still open it. Use “Open in default app” below.'));
+  }
+
+  /** Arrow keys and zoom keys, so the preview doesn't need a mouse. */
+  private move(e: KeyboardEvent): void {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target !== this.screen) return;
+    const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (step[e.key] && this.view?.nudge) this.view.nudge(...step[e.key]);
+    else if ((e.key === '+' || e.key === '=') && this.view?.zoom) this.view.zoom(1.2);
+    else if ((e.key === '-' || e.key === '_') && this.view?.zoom) this.view.zoom(1 / 1.2);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   private use(view: View | null): void {
     this.view?.clear();
     this.view = view;
@@ -114,8 +157,8 @@ export class Viewer {
     this.resize();
   }
 
-  private say(text: string, busy = false): void {
-    this.message.textContent = text;
+  private say(text: string | HTMLElement, busy = false): void {
+    this.message.replaceChildren(text);
     this.message.classList.toggle('busy', busy);
     this.message.hidden = !text;
   }
