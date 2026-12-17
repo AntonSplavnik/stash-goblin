@@ -56,7 +56,13 @@ export function serve(library: Library, thumbs: Thumbnailer, uiDir: string): voi
         case 'app':
           return await serveUi(join(uiDir, path));
         case 'thumb':
-          return respond(await readFile(thumbs.file(path.slice(1))), 'image/webp', true);
+          return await readFile(thumbs.file(path.slice(1))).then(
+            (image) => respond(image, 'image/webp', true),
+            () => {
+              library.thumbLost(path.slice(1));
+              return status(404);
+            },
+          );
         case 'asset':
         case 'picture': {
           const file = await locate(library, path);

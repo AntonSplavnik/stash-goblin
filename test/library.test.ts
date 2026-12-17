@@ -127,3 +127,12 @@ test('finds textures a model names wrongly, nearest first', async (t) => {
   assert.equal(library.findTexture(join(root, 'B/models/none.png')), null);
   assert.equal(library.findTexture('/etc/wood.png'), null);
 });
+
+test('a lost thumbnail is drawn again', async (t) => {
+  const { library, root } = await setup(t, ['a.png']);
+  await library.addRoot(root);
+  const [a] = library.assets(library.query(ALL).ids);
+  library.setThumb(a.id, a.key, 1, '8×8');
+  library.thumbLost(a.key);
+  assert.equal(library.get(a.id)?.thumb, 0);
+});

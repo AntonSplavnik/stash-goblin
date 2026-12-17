@@ -9,7 +9,7 @@ import type { Asset, Category, Folder, Kind, Query, QueryResult, Root, Sort } fr
 import { sniffModel } from './sniff.ts';
 
 /** Raise this to redraw every thumbnail after changing how they look. */
-const THUMB_VERSION = 1;
+const THUMB_VERSION = 2;
 const SCAN_PARALLEL = 24;
 const WATCH_DELAY_MS = 800;
 
@@ -55,6 +55,9 @@ export class Library extends EventEmitter {
   private folders: Map<string, { count: number; children: Set<string> }> | null = null;
   private textures: Map<string, Row[]> | null = null;
 
+  /** True if this version draws thumbnails differently, so the saved ones should be thrown away. */
+  readonly thumbsOutdated: boolean;
+
   constructor(file: string) {
     super();
     this.db = new DatabaseSync(file);
@@ -67,6 +70,8 @@ export class Library extends EventEmitter {
         mesh INTEGER NOT NULL, anim INTEGER NOT NULL, thumb INTEGER NOT NULL, info TEXT NOT NULL
       );
     `);
+    this.thumbsOutdated = this.db.prepare('PRAGMA user_version').get()?.user_version !== THUMB_VERSION;
+    if (this.thumbsOutdated) this.db.exec(`UPDATE assets SET thumb = 0, info = ''; PRAGMA user_version = ${THUMB_VERSION}`);
     this.rootPaths = this.db.prepare('SELECT path FROM roots ORDER BY rowid').all().map((r) => r.path as string);
     for (const r of this.db.prepare('SELECT * FROM assets').all()) {
       const row = this.makeRow(r.id as number, r.path as string, r.size as number, r.mtime as number, !!r.mesh, !!r.anim);
@@ -207,6 +212,16 @@ export class Library extends EventEmitter {
     row.info = info;
     this.db.prepare('UPDATE assets SET thumb = ?, info = ? WHERE id = ?').run(thumb, info, id);
     return true;
+  }
+
+  /** Call when a saved thumbnail turns out to be missing, so it gets drawn again. */
+  thumbLost(key: string): void {
+    for (const row of this.rows.values()) {
+      if (row.key !== key) continue;
+      this.setThumb(row.id, key, 0, '');
+      this.touch();
+      return;
+    }
   }
 
   // ---- scanning

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BrowserWindow } from 'electron';
@@ -89,6 +89,7 @@ export class Thumbnailer extends EventEmitter {
     super();
     this.library = library;
     this.dir = dir;
+    if (library.thumbsOutdated) rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const hidden = { ...options, backgroundThrottling: false };
     // Two windows, so a slow character doesn't hold up a folder of sounds.
