@@ -119,7 +119,16 @@ function handle(): void {
     });
     addRoots(filePaths);
   });
-  on('remove-root', (path: string) => library.removeRoot(path));
+  let removed = '';
+  on('remove-root', (path: string) => {
+    removed = path;
+    library.removeRoot(path);
+  });
+  // Takes no path, so a page can only bring back what was just removed.
+  on('undo-remove-root', () => {
+    if (removed) addRoots([removed]);
+    removed = '';
+  });
 
   on('drag', async (id: number) => {
     const asset = library.get(id);
@@ -138,6 +147,14 @@ function handle(): void {
       { type: 'separator' },
       { label: 'Copy path', click: () => clipboard.writeText(path) },
     ]).popup();
+  });
+  on('open', (id: number) => {
+    const path = pathOf(id);
+    if (path) shell.openPath(path);
+  });
+  on('copy-path', (id: number) => {
+    const path = pathOf(id);
+    if (path) clipboard.writeText(path);
   });
   on('reveal', (id: number) => {
     const path = pathOf(id);
