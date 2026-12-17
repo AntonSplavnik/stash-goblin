@@ -83,7 +83,8 @@ export class Thumbnailer extends EventEmitter {
   private dir: string;
   private models: Painter;
   private media: Painter;
-  private wanted: number[] = [];
+  /** What each part of the window is waiting for. The small panels come before the grid. */
+  private wanted = { panel: [] as number[], grid: [] as number[] };
 
   constructor(library: Library, dir: string, options: Electron.WebPreferences, url: string) {
     super();
@@ -105,8 +106,8 @@ export class Thumbnailer extends EventEmitter {
     return join(this.dir, safe.slice(0, 2), `${safe}.webp`);
   }
 
-  want(ids: number[]): void {
-    this.wanted = ids.filter((id) => this.library.get(id)?.thumb === THUMB_NONE);
+  want(ids: number[], from: 'panel' | 'grid' = 'grid'): void {
+    this.wanted[from] = ids.filter((id) => this.library.get(id)?.thumb === THUMB_NONE);
     this.pump(this.models);
     this.pump(this.media);
   }
@@ -117,7 +118,7 @@ export class Thumbnailer extends EventEmitter {
   }
 
   close(): void {
-    this.wanted = [];
+    this.wanted = { panel: [], grid: [] };
     this.models.close();
     this.media.close();
   }
@@ -125,14 +126,15 @@ export class Thumbnailer extends EventEmitter {
   private async pump(painter: Painter): Promise<void> {
     if (painter.busy) return;
     const isModels = painter === this.models;
-    const index = this.wanted.findIndex((id) => (this.library.get(id)?.kind === 'model') === isModels);
-    if (index < 0) return;
-    const asset = this.library.get(this.wanted.splice(index, 1)[0]);
+    const isMine = (id: number) => (this.library.get(id)?.kind === 'model') === isModels;
+    const list = [this.wanted.panel, this.wanted.grid].find((ids) => ids.some(isMine));
+    if (!list) return;
+    const asset = this.library.get(list.splice(list.findIndex(isMine), 1)[0]);
     if (asset?.thumb === THUMB_NONE) {
       const result: ThumbResult =
         asset.size > MAX_SIZE[asset.kind]
           ? { id: asset.id, image: null, info: 'Large file', error: '' }
-          : await painter.draw({ id: asset.id, url: assetUrl(asset.path), ext: asset.ext, kind: asset.kind });
+          : await painter.draw({ id: asset.id, url: assetUrl(asset.path), ext: asset.ext, kind: asset.kind, look: asset.look });
       await this.store(asset.id, asset.key, result).catch((e) => console.warn('Could not save a thumbnail', e));
     }
     this.pump(painter);

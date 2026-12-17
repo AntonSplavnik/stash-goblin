@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, nativeImage, session, shell } from 'electron';
-import type { Query, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Look, Query, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
@@ -75,6 +75,7 @@ function openWindow(): void {
   window.on('closed', () => {
     window = null;
     thumbs.want([]);
+    thumbs.want([], 'panel');
   });
   window.loadURL(page('index.html'));
 }
@@ -105,7 +106,9 @@ function handle(): void {
   on('children', (path: string) => library.children(String(path)));
   on('query', (q: Query) => library.query(q));
   on('assets', (ids: number[]) => library.assets(ids));
-  on('want-thumbs', (ids: number[]) => thumbs.want(ids));
+  on('want-thumbs', (ids: number[], from: 'panel' | 'grid') => thumbs.want(ids, from === 'panel' ? 'panel' : 'grid'));
+  on('nearby-textures', (id: number, text: string) => library.nearbyTextures(id, String(text), 60));
+  on('set-look', (id: number, look: Look) => library.setLook(id, look));
   on('rescan', () => {
     library.scanAll().catch((e) => console.error('Scan failed', e));
   });

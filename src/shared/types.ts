@@ -6,6 +6,19 @@ export const THUMB_NONE = 0;
 export const THUMB_READY = 1;
 export const THUMB_FAILED = 2;
 
+/** How someone chose to view a model. It's kept by the app and never written to the model's file. */
+export interface Look {
+  /** Quarter turns forwards, 0 to 3, for models that were saved lying down. */
+  turn: number;
+  /** Turns the chosen images upside down. Exporters disagree about which way up they go. */
+  flip: boolean;
+  /** Image paths by part number, or "*" for every part that has none of its own. */
+  paint: Record<string, string>;
+}
+
+export const PLAIN_LOOK: Look = { turn: 0, flip: false, paint: {} };
+export const isPlain = (look: Look): boolean => !look.turn && !Object.keys(look.paint).length;
+
 export interface Asset {
   id: number;
   path: string;
@@ -23,6 +36,7 @@ export interface Asset {
   key: string;
   /** Short note for the card, such as "0:04" or "12 clips". */
   info: string;
+  look: Look | null;
 }
 
 export interface Query {
@@ -58,6 +72,7 @@ export interface ThumbJob {
   url: string;
   ext: string;
   kind: Kind;
+  look: Look | null;
 }
 
 export interface ThumbResult {

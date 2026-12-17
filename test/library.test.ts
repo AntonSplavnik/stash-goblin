@@ -136,3 +136,33 @@ test('a lost thumbnail is drawn again', async (t) => {
   library.thumbLost(a.key);
   assert.equal(library.get(a.id)?.thumb, 0);
 });
+
+test('suggests textures from the same pack first', async (t) => {
+  const { library, root } = await setup(t, ['Other/camo.png', 'USMC/Mesh/soldier.obj', 'USMC/Texture2D/camo.png', 'USMC/Texture2D/gear.png']);
+  await library.addRoot(root);
+  const soldier = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  const suggest = (text: string) => library.nearbyTextures(soldier.id, text, 10).map((a) => a.path.slice(root.length + 1));
+  assert.deepEqual(suggest(''), ['USMC/Texture2D/camo.png', 'USMC/Texture2D/gear.png', 'Other/camo.png']);
+  assert.deepEqual(suggest('camo'), ['USMC/Texture2D/camo.png', 'Other/camo.png']);
+});
+
+test('remembers how a model should look, and redraws its thumbnail', async (t) => {
+  const { base, library, root } = await setup(t, ['soldier.obj', 'camo.png']);
+  await library.addRoot(root);
+  const soldier = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  library.setThumb(soldier.id, soldier.key, 1, '');
+  const camo = join(root, 'camo.png');
+  library.setLook(soldier.id, { turn: 5, flip: false, paint: { '*': camo, 2: '/etc/passwd', bad: camo } });
+  const look = { turn: 1, flip: false, paint: { '*': camo } };
+  const after = library.assets([soldier.id])[0];
+  assert.deepEqual([after.look, after.thumb], [look, 0]);
+  assert.notEqual(after.key, soldier.key);
+  library.close();
+
+  const again = new Library(join(base, 'library.db'));
+  t.after(() => again.close());
+  assert.deepEqual(again.assets([soldier.id])[0].look, look);
+  assert.equal(again.assets([soldier.id])[0].key, after.key);
+  again.setLook(soldier.id, { turn: 0, flip: true, paint: {} });
+  assert.deepEqual([again.assets([soldier.id])[0].look, again.assets([soldier.id])[0].key], [null, soldier.key]);
+});

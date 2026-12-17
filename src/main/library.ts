@@ -5,7 +5,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { extOf, KIND_BY_EXT, TEXTURE_EXTS } from '../shared/formats.ts';
-import type { Asset, Category, Folder, Kind, Query, QueryResult, Root, Sort } from '../shared/types.ts';
+import { type Asset, type Category, type Folder, isPlain, type Kind, type Look, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
 import { sniffModel } from './sniff.ts';
 
 /** Raise this to redraw every thumbnail after changing how they look. */
@@ -50,6 +50,7 @@ export class Library extends EventEmitter {
   private watchers = new Map<string, FSWatcher>();
   private skipped = new Set<string>();
   private nextId = 1;
+  private looks = new Map<string, Look>();
 
   private sorted = new Map<Sort, Row[]>();
   private folders: Map<string, { count: number; children: Set<string> }> | null = null;
@@ -69,10 +70,12 @@ export class Library extends EventEmitter {
         id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, mtime REAL NOT NULL,
         mesh INTEGER NOT NULL, anim INTEGER NOT NULL, thumb INTEGER NOT NULL, info TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS looks (path TEXT PRIMARY KEY, look TEXT NOT NULL);
     `);
     this.thumbsOutdated = this.db.prepare('PRAGMA user_version').get()?.user_version !== THUMB_VERSION;
     if (this.thumbsOutdated) this.db.exec(`UPDATE assets SET thumb = 0, info = ''; PRAGMA user_version = ${THUMB_VERSION}`);
     this.rootPaths = this.db.prepare('SELECT path FROM roots ORDER BY rowid').all().map((r) => r.path as string);
+    for (const r of this.db.prepare('SELECT * FROM looks').all()) this.looks.set(r.path as string, JSON.parse(r.look as string));
     for (const r of this.db.prepare('SELECT * FROM assets').all()) {
       const row = this.makeRow(r.id as number, r.path as string, r.size as number, r.mtime as number, !!r.mesh, !!r.anim);
       if (!row) continue;
@@ -203,6 +206,53 @@ export class Library extends EventEmitter {
     return best?.path ?? null;
   }
 
+  /** Images to try on a model. Those from the same pack come first. */
+  nearbyTextures(id: number, text: string, limit: number): Asset[] {
+    const model = this.rows.get(id);
+    if (!model) return [];
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const found: { row: Row; score: number }[] = [];
+    for (const row of this.inOrder('folder')) {
+      if (row.kind === 'texture' && words.every((w) => row.hay.includes(w))) found.push({ row, score: sharedFolders(row.path, model.path) });
+    }
+    found.sort((a, b) => b.score - a.score);
+    return this.assets(found.slice(0, limit).map(({ row }) => row.id));
+  }
+
+  // ---- looks
+
+  /** Remembers how to show a model. It survives the file changing, and the folder being removed and added again. */
+  setLook(id: number, wanted: Look): void {
+    const row = this.rows.get(id);
+    if (!row) return;
+    const look = this.checkLook(wanted);
+    if (JSON.stringify(look) === JSON.stringify(row.look)) return;
+    if (look) {
+      this.looks.set(row.path, look);
+      this.db.prepare('INSERT OR REPLACE INTO looks (path, look) VALUES (?, ?)').run(row.path, JSON.stringify(look));
+    } else {
+      this.looks.delete(row.path);
+      this.db.prepare('DELETE FROM looks WHERE path = ?').run(row.path);
+    }
+    const old = row.key;
+    row.look = look;
+    // A new key keeps the browser from showing its cached copy of the old picture.
+    row.key = thumbKey(row.path, row.size, row.mtime, look);
+    this.setThumb(id, row.key, 0, '');
+    this.emit('removed', [old]);
+    this.touch();
+  }
+
+  /** Looks come from a page, so only keep what makes sense. Null means there's nothing to remember. */
+  private checkLook(look: Look): Look | null {
+    const paint: Look['paint'] = {};
+    for (const [part, path] of Object.entries(look.paint ?? {})) {
+      if (/^(\*|\d{1,5})$/.test(part) && typeof path === 'string' && this.byPath.get(path)?.kind === 'texture') paint[part] = path;
+    }
+    const clean: Look = { turn: Math.abs(Math.trunc(Number(look.turn) || 0)) % 4, flip: !!look.flip, paint };
+    return isPlain(clean) ? null : clean;
+  }
+
   // ---- thumbnails
 
   setThumb(id: number, key: string, thumb: Asset['thumb'], info: string): boolean {
@@ -329,9 +379,10 @@ export class Library extends EventEmitter {
     const kind: Kind | undefined = KIND_BY_EXT.get(ext);
     if (!kind) return null;
     const root = this.rootPaths.find((r) => under(path, r));
-    const key = createHash('sha1').update(`${path}|${size}|${mtime}|${THUMB_VERSION}`).digest('hex').slice(0, 24);
+    const look = this.looks.get(path) ?? null;
+    const key = thumbKey(path, size, mtime, look);
     return {
-      id, path, name, ext, kind, size, mtime, mesh, anim, key,
+      id, path, name, ext, kind, size, mtime, mesh, anim, key, look,
       thumb: 0,
       info: '',
       hay: (root ? path.slice(dirname(root).length) : path).toLowerCase(),
@@ -484,6 +535,11 @@ export class Library extends EventEmitter {
     const node = this.tree().get(path);
     return { path, name: basename(path), count: node?.count ?? 0, hasChildren: !!node?.children.size };
   }
+}
+
+function thumbKey(path: string, size: number, mtime: number, look: Look | null): string {
+  const parts = [path, size, mtime, THUMB_VERSION, ...(look ? [JSON.stringify(look)] : [])];
+  return createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 24);
 }
 
 function inCategory(row: Row, category: Category): boolean {
