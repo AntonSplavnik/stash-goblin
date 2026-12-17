@@ -29,6 +29,12 @@ export class Rig {
     this.pose(0);
   }
 
+  /** Bones are drawn in world space, so they sit beside the model rather than inside it. */
+  addTo(parent: Object3D): void {
+    parent.add(this.object);
+    if (this.bones) parent.add(this.bones.object);
+  }
+
   get duration(): number {
     return this.clip?.duration ?? 0;
   }
