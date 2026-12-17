@@ -1,5 +1,7 @@
 import type { Category, Folder, QueryResult, Root } from '../../shared/types.ts';
 import { h, icon, type IconName, number } from './dom.ts';
+import { helpButton } from './tips.ts';
+import { toast } from './toast.ts';
 
 const CATEGORIES: [Category, string, IconName][] = [
   ['all', 'Everything', 'all'],
@@ -29,11 +31,11 @@ export class Sidebar {
       this.categories.set(category, { button, count });
       nav.append(button);
     }
-    const add = h('button', { class: 'small', title: 'Add folders', aria: { label: 'Add folders' } }, icon('plus'));
+    const add = h('button', { class: 'add' }, icon('plus'), 'Add folders');
     add.onclick = () => void window.stash.addRoots();
     const rescan = h('button', { class: 'small', title: 'Check all folders for changes', aria: { label: 'Check all folders for changes' } }, icon('refresh'));
     rescan.onclick = () => void window.stash.rescan();
-    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan, add), this.tree);
+    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan), this.tree, h('div', { class: 'bottom' }, add, helpButton()));
   }
 
   setCategory(category: Category): void {
@@ -95,6 +97,7 @@ export class Sidebar {
         e.stopPropagation();
         await window.stash.removeRoot(root.path);
         if (this.folder.startsWith(root.path)) this.setFolder('');
+        toast(`Removed “${folder.name}” from the library. Your files are untouched.`, { label: 'Undo', run: () => void window.stash.undoRemoveRoot() });
       };
       row.append(remove);
     }
