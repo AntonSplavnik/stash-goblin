@@ -32,6 +32,7 @@ export class ModelView implements View {
   private wire = wireMaterial();
   private spinning = false;
   private last = 0;
+  private followed = 0;
   private dirty = true;
 
   constructor(renderer: WebGLRenderer) {
@@ -76,8 +77,9 @@ export class ModelView implements View {
       const idle = clips.findIndex((c) => /idle/i.test(c.name));
       this.clips.value = String(Math.max(0, idle));
       this.play(Math.max(0, idle));
+    } else {
+      this.frame();
     }
-    this.frame();
     this.controls.enabled = true;
     this.buildTools();
 
@@ -115,8 +117,18 @@ export class ModelView implements View {
     this.stage.fit(this.rig.bounds(), size.x / Math.max(1, size.y));
     this.stage.showFloor(showGrid.get(), true);
     this.controls.target.copy(this.stage.target);
+    this.followed = 0;
+    this.follow();
     this.controls.update();
     this.dirty = true;
+  }
+
+  /** Moves the camera up or down with a character that climbs or falls a long way. */
+  private follow(): void {
+    const rise = this.rig?.rise ?? 0;
+    this.stage.camera.position.y += rise - this.followed;
+    this.controls.target.y += rise - this.followed;
+    this.followed = rise;
   }
 
   togglePlay(): void {
@@ -148,6 +160,7 @@ export class ModelView implements View {
   private seek(time: number): void {
     if (!this.rig) return;
     this.rig.pose(time);
+    this.follow();
     this.player.setTime(time, this.rig.duration);
     this.dirty = true;
   }
@@ -155,6 +168,7 @@ export class ModelView implements View {
   private play(index: number): void {
     if (!this.rig) return;
     this.rig.play(index);
+    this.frame();
     this.seek(0);
     this.player.setPlaying(this.rig.duration > 0);
     this.buildTools();

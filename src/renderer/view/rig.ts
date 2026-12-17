@@ -18,6 +18,8 @@ export class Rig {
   private travel = new Vector3();
   private exact = false;
   private held = true;
+  private hips: Object3D | null = null;
+  private hipsStart = 0;
   private now = 0;
   private p = new Vector3();
 
@@ -56,10 +58,16 @@ export class Rig {
     return this.traveller !== null;
   }
 
+  /** How far the character has risen or dropped, for clips such as long falls. The camera should follow it. */
+  get rise(): number {
+    return this.hips ? this.hips.getWorldPosition(this.p).y - this.hipsStart : 0;
+  }
+
   play(index: number): void {
     this.mixer.stopAllAction();
     this.clip = this.model.clips[index] ?? null;
     this.traveller = null;
+    this.hips = null;
     this.action = this.clip ? this.mixer.clipAction(this.clip) : null;
     this.action?.play();
     if (this.clip && this.hasBones) this.findTravel(this.clip);
@@ -102,23 +110,26 @@ export class Rig {
     this.bones?.update();
   }
 
-  /** The space the model takes up over the whole clip, so the camera never loses it. */
+  /** The space the model takes up over the whole clip, not counting its rise, so the camera never loses it. */
   bounds(): Box3 {
+    if (!this.clip || !this.duration || !this.hasBones) return this.poseBounds();
     const box = new Box3();
     const now = this.now;
-    if (this.model.bonesOnly || (this.clip && this.hasBones)) {
-      const joints = this.bones?.joints ?? [];
-      const steps = this.duration > 0 ? SAMPLES : 1;
-      for (let i = 0; i < steps; i++) {
-        this.pose(steps > 1 ? (this.duration * i) / (steps - 1) : now);
-        if (this.model.bonesOnly) for (const j of joints) box.expandByPoint(this.p.setFromMatrixPosition(j.matrixWorld));
-        else if (i % 5 === 0) box.union(new Box3().setFromObject(this.model.root));
-      }
-      this.pose(now);
-    } else {
-      box.setFromObject(this.model.root);
+    // Measuring a mesh means moving every vertex, so look at fewer moments.
+    const steps = this.model.bonesOnly ? SAMPLES : 4;
+    for (let i = 0; i < steps; i++) {
+      this.pose((this.duration * i) / (steps - 1));
+      const { rise } = this;
+      box.union(this.poseBounds().translate(this.p.set(0, -rise, 0)));
     }
+    this.pose(now);
     return box;
+  }
+
+  /** The space the model takes up right now. */
+  poseBounds(): Box3 {
+    if (!this.model.bonesOnly) return new Box3().setFromObject(this.model.root);
+    return new Box3().setFromPoints((this.bones?.joints ?? []).map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
   }
 
   dispose(): void {
@@ -135,6 +146,19 @@ export class Rig {
     }
     this.object.position.set(0, 0, 0);
     this.object.updateMatrixWorld(true);
+  }
+
+  private findRise(clip: AnimationClip, hips: Object3D | undefined, height: number): void {
+    if (!hips) return;
+    const heights: number[] = [];
+    for (let i = 0; i < SAMPLES; i++) {
+      this.sample((clip.duration * i) / (SAMPLES - 1));
+      heights.push(hips.getWorldPosition(this.p).y);
+    }
+    // Ordinary hops and crouches look better against a still floor.
+    if (Math.max(...heights) - Math.min(...heights) < height * 0.75) return;
+    this.hips = hips;
+    this.hipsStart = heights[0];
   }
 
   /**
@@ -159,6 +183,7 @@ export class Rig {
     const height = new Box3().setFromPoints(
       moving.map(({ node }) => node.getWorldPosition(new Vector3())),
     ).getSize(new Vector3()).length();
+    this.findRise(clip, moving.find(({ node }) => HIPS.test(node.name))?.node, height);
     for (const { node } of moving.slice(0, 4)) {
       const path: Vector3[] = [];
       for (let i = 0; i < SAMPLES; i++) {
