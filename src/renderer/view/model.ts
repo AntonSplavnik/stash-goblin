@@ -1,0 +1,220 @@
+import { type Material, type Mesh, type Object3D, Vector2, type WebGLRenderer } from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Asset } from '../../shared/types.ts';
+import { choice, h, number, remembered, toggle } from '../ui/dom.ts';
+import { Transport } from '../ui/transport.ts';
+import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
+import { Rig } from './rig.ts';
+import { Stage } from './stage.ts';
+import { assetUrl } from '../../shared/formats.ts';
+import type { Shown, View } from './view.ts';
+
+const SHADING = ['Textured', 'Clay', 'Wireframe'] as const;
+type Shading = (typeof SHADING)[number];
+
+const keepInPlace = remembered('keepInPlace', true);
+const showGrid = remembered('showGrid', true);
+const speedSetting = remembered('speed', 1);
+
+/** Orbit, zoom and pan around a model, and play its animations. */
+export class ModelView implements View {
+  readonly tools = h('div', { class: 'tools' });
+  readonly transport: HTMLElement;
+  private renderer: WebGLRenderer;
+  private stage: Stage;
+  private controls: OrbitControls;
+  private player: Transport;
+  private clips = h('select', { title: 'Animation clip', aria: { label: 'Animation clip' } });
+  private rig: Rig | null = null;
+  private shading: Shading = 'Textured';
+  private originals = new Map<Mesh, Material | Material[]>();
+  private clay = clayMaterial();
+  private wire = wireMaterial();
+  private spinning = false;
+  private last = 0;
+  private dirty = true;
+
+  constructor(renderer: WebGLRenderer) {
+    this.renderer = renderer;
+    this.stage = new Stage(renderer);
+    this.controls = new OrbitControls(this.stage.camera, renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.12;
+    this.controls.zoomToCursor = true;
+    this.controls.autoRotateSpeed = 2.5;
+    this.controls.enabled = false;
+
+    const speed = h('select', { title: 'Speed', aria: { label: 'Speed' } });
+    for (const s of [0.25, 0.5, 1, 1.5, 2]) speed.append(h('option', { value: String(s), selected: s === speedSetting.get() }, `${s}×`));
+    speed.onchange = () => speedSetting.set(Number(speed.value));
+    this.player = new Transport(speed);
+    this.player.onSeek = (time) => {
+      this.player.setPlaying(false);
+      this.seek(time);
+    };
+    this.transport = h('div', { class: 'animation' }, this.clips, this.player.element);
+    this.clips.onchange = () => this.play(Number(this.clips.value));
+  }
+
+  async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
+    const model = await loadModel(assetUrl(asset.path), asset.ext, this.renderer);
+    if (!current()) {
+      disposeModel(model.root);
+      return null;
+    }
+    this.clear();
+    const rig = (this.rig = new Rig(model));
+    rig.holdInPlace(keepInPlace.get());
+    rig.addTo(this.stage.holder);
+    this.shade();
+
+    const { clips } = model;
+    this.clips.replaceChildren(...clips.map((clip, i) => h('option', { value: String(i) }, clip.name || `Clip ${i + 1}`)));
+    this.clips.hidden = clips.length < 2;
+    this.transport.hidden = !clips.length;
+    if (clips.length) {
+      const idle = clips.findIndex((c) => /idle/i.test(c.name));
+      this.clips.value = String(Math.max(0, idle));
+      this.play(Math.max(0, idle));
+    }
+    this.frame();
+    this.controls.enabled = true;
+    this.buildTools();
+
+    const facts = describeModel(model.root, rig.bounds());
+    const list: string[] = [];
+    if (!model.bonesOnly) {
+      list.push(
+        `${number(facts.triangles)} triangles`, `${number(facts.vertices)} vertices`,
+        plural(facts.materials, 'material'), plural(facts.textures, 'texture'),
+      );
+    }
+    if (facts.bones) list.push(plural(facts.bones, 'bone'));
+    if (clips.length) list.push(plural(clips.length, 'clip'));
+    const { missing } = model;
+    return {
+      facts: list,
+      warning: missing.length ? `Can’t find ${plural(missing.length, 'texture')}: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` : '',
+    };
+  }
+
+  clear(): void {
+    this.controls.enabled = false;
+    this.player.setPlaying(false);
+    if (!this.rig) return;
+    this.restore();
+    this.rig.dispose();
+    disposeModel(this.rig.model.root);
+    this.rig = null;
+  }
+
+  /** Puts the whole model back in view. */
+  frame(): void {
+    if (!this.rig) return;
+    const size = this.renderer.getSize(new Vector2());
+    this.stage.fit(this.rig.bounds(), size.x / Math.max(1, size.y));
+    this.stage.showFloor(showGrid.get(), true);
+    this.controls.target.copy(this.stage.target);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  togglePlay(): void {
+    if (this.rig?.clip) this.player.toggle();
+  }
+
+  resize(width: number, height: number): void {
+    this.stage.camera.aspect = width / Math.max(1, height);
+    this.stage.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  tick(now: number): void {
+    const { rig, player } = this;
+    const step = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    if (!rig) return;
+    if (player.isPlaying && rig.duration > 0) {
+      const time = (rig.time + step * speedSetting.get()) % rig.duration;
+      this.seek(time);
+    }
+    this.controls.autoRotate = this.spinning;
+    if (this.controls.update(step)) this.dirty = true;
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.renderer.render(this.stage.scene, this.stage.camera);
+  }
+
+  private seek(time: number): void {
+    if (!this.rig) return;
+    this.rig.pose(time);
+    this.player.setTime(time, this.rig.duration);
+    this.dirty = true;
+  }
+
+  private play(index: number): void {
+    if (!this.rig) return;
+    this.rig.play(index);
+    this.seek(0);
+    this.player.setPlaying(this.rig.duration > 0);
+    this.buildTools();
+  }
+
+  private buildTools(): void {
+    const { rig } = this;
+    if (!rig) return;
+    const tools: Node[] = [];
+    if (!rig.model.bonesOnly) {
+      tools.push(choice('Shading', SHADING, this.shading, (s) => {
+        this.shading = s;
+        this.shade();
+      }));
+      if (rig.hasBones) {
+        tools.push(toggle('Bones', 'Draw the skeleton over the model', !!rig.bones, (on) => {
+          rig.showBones(on);
+          this.dirty = true;
+        }));
+      }
+    }
+    if (rig.travels) {
+      tools.push(toggle('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {
+        keepInPlace.set(on);
+        rig.holdInPlace(on);
+        this.frame();
+      }));
+    }
+    tools.push(
+      toggle('Grid', 'Show the floor grid', showGrid.get(), (on) => {
+        showGrid.set(on);
+        this.stage.showFloor(on, true);
+        this.dirty = true;
+      }),
+      toggle('Spin', 'Turn the model slowly', this.spinning, (on) => (this.spinning = on)),
+    );
+    const reset = h('button', { class: 'toggle', title: 'Fit the whole model in view (F)' }, 'Reset view');
+    reset.onclick = () => this.frame();
+    tools.push(reset);
+    this.tools.replaceChildren(...tools);
+  }
+
+  private shade(): void {
+    this.restore();
+    if (this.shading !== 'Textured') {
+      const replacement = this.shading === 'Clay' ? this.clay : this.wire;
+      this.rig?.model.root.traverse((o: Object3D) => {
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        this.originals.set(mesh, mesh.material);
+        mesh.material = replacement;
+      });
+    }
+    this.dirty = true;
+  }
+
+  private restore(): void {
+    for (const [mesh, material] of this.originals) mesh.material = material;
+    this.originals.clear();
+  }
+}
+
+const plural = (n: number, word: string) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
