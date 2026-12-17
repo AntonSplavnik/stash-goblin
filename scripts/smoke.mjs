@@ -23,7 +23,7 @@ try {
   const page = await app.firstWindow();
   page.on('pageerror', (e) => problems.push(String(e)));
   await page.locator('.card').first().waitFor({ timeout: 60_000 });
-  await page.locator('.scanning').waitFor({ state: 'detached', timeout: 300_000 });
+  await page.waitForFunction(() => !document.querySelector('.scanning'), null, { timeout: 300_000 });
   for (const kind of ['model', 'animation', 'texture', 'audio']) {
     const row = page.locator(`nav .row[data-kind=${kind}]`);
     const count = await row.locator('.count').textContent();
@@ -32,7 +32,10 @@ try {
       console.log(`${kind}: none in these folders`);
       continue;
     }
-    await page.locator('.card').first().click();
+    // Some packs hold empty files. Those have nothing to preview, so pick one with a thumbnail.
+    const card = page.locator('.card', { has: page.locator('img') }).first();
+    await card.waitFor({ timeout: 30_000 });
+    await card.click();
     await page.locator('#viewer .facts', { hasText: '·' }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
     const message = await page.locator('.message').textContent();
