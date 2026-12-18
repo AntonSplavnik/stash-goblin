@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stash Goblin · Pick a palette</title>
+<!--
+  Pick the app's colours. Each palette is 3 or 4 pastel colours:
+  1 = accent and Models, 2 = Animations, 3 = Textures, 4 = Sounds (3-colour palettes reuse colour 2 for Sounds).
+  Every other colour, in dark and light mode, is worked out from them here, with text contrast checked against
+  WCAG (4.5:1 for text, 3:1 for marks such as focus rings). "Copy choice" copies the CSS for src/renderer/style.css.
+-->
+<style>
+  :root { color-scheme: dark; font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; background: #101112; color: #e8e9e6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: 100vh; }
+  h1, h2, h3, p { margin: 0; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 20px 40px; border-right: 1px solid #26292a; background: #161819; display: flex; flex-direction: column; gap: 18px; }
+  .side h1 { font-size: 17px; font-weight: 650; }
+  .side p { color: #a9aea8; }
+  .side h2 { font-size: 12px; font-weight: 600; color: #8d938c; margin-bottom: 8px; }
+  .palettes { display: flex; flex-direction: column; gap: 6px; }
+  .palette { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; text-align: left; }
+  .palette:hover { background: #1f2223; }
+  .palette[aria-pressed='true'] { background: #24282a; box-shadow: inset 0 0 0 1.5px #e8e9e6; }
+  .palette .dots { display: flex; flex: none; }
+  .palette .dots i { width: 26px; height: 26px; border-radius: 50%; margin-right: -7px; box-shadow: 0 0 0 2px #161819; }
+  .palette[aria-pressed='true'] .dots i { box-shadow: 0 0 0 2px #24282a; }
+  .palette .name { flex: 1; margin-left: 8px; }
+  .palette small { color: #8d938c; }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+  .seg button { height: 28px; padding: 0 10px; border-radius: 7px; background: #222526; color: #b9beb8; }
+  .seg button[aria-pressed='true'] { background: #e8e9e6; color: #161819; }
+  .roles { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 10px; }
+  .roles input[type=color] { width: 34px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .roles code { color: #8d938c; font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions button { height: 34px; padding: 0 16px; border-radius: 9px; background: #e8e9e6; color: #161819; font-weight: 600; }
+  .actions button.quiet { background: #222526; color: #e8e9e6; font-weight: 500; }
+  .copied { color: #9fd49a; min-height: 1.4em; }
+  textarea { width: 100%; height: 160px; border-radius: 8px; border: 1px solid #2b2f30; background: #0f1011; color: #b9beb8; font: 11px/1.4 ui-monospace, Menlo, monospace; padding: 8px; resize: vertical; }
+  .stage { padding: 24px 28px 48px; display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+  .stage h2 { font-size: 13px; font-weight: 600; color: #a9aea8; margin-bottom: 10px; display: flex; gap: 12px; align-items: baseline; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 18px; margin-top: 12px; font-size: 12px; color: #a9aea8; }
+  .checks span b { font-variant-numeric: tabular-nums; }
+  .ok { color: #9fd49a; } .bad { color: #ff9a8a; }
+
+  /* ---------- the app, in miniature. Everything below uses only the tokens. ---------- */
+  .mock { --r: 7px; display: grid; grid-template-columns: 190px minmax(0, 1fr) 1px 330px; height: 560px; border-radius: 12px; overflow: hidden;
+    font-size: 12.5px; color: var(--text); background: var(--ground); box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgb(0 0 0 / 0.35); color-scheme: var(--scheme); }
+  .mock svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .m-side { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
+  .m-traffic { display: flex; gap: 7px; padding: 2px 6px 18px; }
+  .m-traffic i { width: 11px; height: 11px; border-radius: 50%; background: var(--track); }
+  .m-row { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; }
+  .m-row .count { margin-left: auto; }
+  .m-row.on { background: var(--accent-ground); }
+  .m-row.on .count { color: var(--soft); }
+  .m-row[data-k=model] svg { color: var(--model); } .m-row[data-k=animation] svg { color: var(--animation); }
+  .m-row[data-k=texture] svg { color: var(--texture); } .m-row[data-k=audio] svg { color: var(--audio); }
+  .m-row.folder svg { color: var(--soft); }
+  .m-side h6 { margin: 16px 8px 4px; font-size: 12px; font-weight: 600; color: var(--faint); }
+  .m-add { margin-top: auto; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r); color: var(--text); background: var(--raised); }
+  .count { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .m-browser { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .m-toolbar { display: flex; align-items: center; gap: 6px; padding: 12px 12px 8px 14px; }
+  .m-search { flex: 1; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: var(--r); background: var(--raised); color: var(--faint); }
+  .m-tool { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--r); color: var(--soft); }
+  .m-tool.on { background: var(--accent-ground); color: var(--accent-mark); }
+  .m-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--raised); }
+  .m-seg .m-tool { width: 26px; height: 24px; border-radius: 6px; }
+  .m-seg .m-tool.on { box-shadow: inset 0 0 0 1px var(--accent-mark); }
+  .m-slider { width: 70px; height: 3px; border-radius: 2px; background: var(--track); position: relative; margin-left: 6px; }
+  .m-slider::after { content: ''; position: absolute; left: 30%; top: -4.5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
+  .m-filters { display: flex; align-items: center; gap: 4px; padding: 0 14px 10px; }
+  .m-chip { display: inline-flex; gap: 6px; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; }
+  .m-chip b { font-weight: 600; color: var(--text); }
+  .m-chip.on { background: var(--accent-ground); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-mark); }
+  .m-total { margin-left: auto; color: var(--faint); font-size: 12px; }
+  .m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px 10px; padding: 2px 14px; overflow: hidden; }
+  .m-card .shot { aspect-ratio: 1; border-radius: 9px; background: var(--panel); display: flex; align-items: center; justify-content: center; }
+  .m-card .shot svg { width: 58%; height: 58%; stroke-width: 1.1; color: var(--soft); }
+  .m-card[data-k=audio] .shot svg { color: var(--audio); stroke-width: 1.6; }
+  .m-card[data-k=texture] .shot svg { color: var(--texture); }
+  .m-card.on .shot { background: var(--accent-ground); box-shadow: inset 0 0 0 2px var(--accent-mark); }
+  .m-card .nm { margin: 5px 2px 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-card .meta { display: flex; justify-content: space-between; margin: 0 2px; font-size: 12px; color: var(--faint); }
+  .m-card .ext { font-weight: 600; text-transform: uppercase; }
+  .m-card[data-k=model] .ext { color: var(--model); } .m-card[data-k=animation] .ext { color: var(--animation); }
+  .m-card[data-k=texture] .ext { color: var(--texture); } .m-card[data-k=audio] .ext { color: var(--audio); }
+  .m-toast { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 14px; align-items: center; padding: 9px 14px; border-radius: 10px; background: var(--raised);
+    box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 0.25); }
+  .m-toast b { color: var(--accent-ink); font-weight: 600; }
+  .m-divider { background: var(--line); }
+  .m-viewer { display: flex; flex-direction: column; background: var(--panel); min-width: 0; }
+  .m-viewer header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; }
+  .m-viewer header div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .m-viewer header small { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r); background: var(--raised); color: var(--text); white-space: nowrap; }
+  .m-btn svg { width: 13px; height: 13px; color: var(--soft); }
+  .m-primary { display: inline-flex; align-items: center; height: 28px; padding: 0 14px; border-radius: 8px; background: var(--accent); color: var(--accent-on); font-weight: 600; }
+  .m-screen { flex: 1; position: relative; background: radial-gradient(circle at 50% 35%, var(--screen-1), var(--screen-2) 75%); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .m-screen .floor { position: absolute; inset: 55% -20% -10%; background:
+    repeating-linear-gradient(90deg, var(--floor-minor) 0 1px, transparent 1px 34px), repeating-linear-gradient(0deg, var(--floor-minor) 0 1px, transparent 1px 22px);
+    transform: perspective(240px) rotateX(55deg); opacity: 0.9; }
+  .m-screen .model { width: 120px; height: 150px; position: relative; stroke-width: 1.2; color: var(--text); }
+  .m-float { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 82%, transparent);
+    box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(0 0 0 / 0.2); z-index: 1; }
+  .m-float .m-tool { width: 26px; height: 26px; }
+  .m-sep { width: 1px; margin: 5px 3px; background: var(--track); }
+  .m-transport { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 1px solid var(--line); }
+  .m-play { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--raised); }
+  .m-play svg { fill: currentColor; }
+  .m-scrub { flex: 1; height: 3px; border-radius: 2px; background: var(--track); position: relative; }
+  .m-scrub i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 2px; background: var(--soft); }
+  .m-scrub i::after { content: ''; position: absolute; right: -6px; top: -4.5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
+  .m-transport small { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .m-inspector { padding: 10px 14px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .m-options { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 7px 14px; }
+  .m-options > span:nth-child(odd) { color: var(--soft); }
+  .m-options > span:nth-child(even) { display: flex; gap: 6px; }
+  .m-switch { width: 30px; height: 17px; border-radius: 9px; background: var(--track); position: relative; }
+  .m-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  .m-switch.on { background: var(--accent-mark); }
+  .m-switch.on::after { left: 15px; }
+  .m-details { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .m-details dt { font-size: 12px; color: var(--faint); } .m-details dd { margin: 0; }
+  .m-warning { font-size: 12px; color: var(--warning); }
+  .m-focus { outline: 2px solid var(--accent-mark); outline-offset: 1px; }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div>
+    <h1>Pick a palette</h1>
+    <p>Click a palette and look at both versions of the app on the right. Change any colour if you like, then press
+      <b>Copy choice</b> and paste it to Claude, or just say the palette's name.</p>
+  </div>
+  <section><h2>Palettes</h2><div class="palettes" id="palettes"></div></section>
+  <section><h2>Greys</h2><div class="seg" id="neutrals"></div></section>
+  <section><h2>Colours (click one to change it)</h2><div class="roles" id="roles"></div></section>
+  <section>
+    <div class="actions"><button id="copy">Copy choice</button><button class="quiet" id="reset">Reset this palette</button></div>
+    <p class="copied" id="copied" role="status"></p>
+    <textarea id="css" readonly aria-label="CSS for the app"></textarea>
+  </section>
+</aside>
+<main class="stage" id="stage"></main>
+
+<template id="mock">
+  <div class="mock">
+    <aside class="m-side">
+      <div class="m-traffic"><i></i><i></i><i></i></div>
+      <div class="m-row"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Everything<span class="count">8,400</span></div>
+      <div class="m-row on" data-k="model"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Models<span class="count">4,331</span></div>
+      <div class="m-row" data-k="animation"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="2"/><path d="m6 10 4-2 3.5 1L12 14l3.5 2.5L15 21M12 14l-2 3.5L6 19M13.5 9l2 3H19"/></svg>Animations<span class="count">3,652</span></div>
+      <div class="m-row" data-k="texture"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 4.5-4.5L13 16M12 15l3-3 5 5"/><circle cx="15" cy="8.5" r="1.2"/></svg>Textures<span class="count">2,127</span></div>
+      <div class="m-row" data-k="audio"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg>Sounds<span class="count">1,714</span></div>
+      <h6>Library</h6>
+      <div class="m-row folder"><svg viewBox="0 0 24 24"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>KayKit Medieval<span class="count">984</span></div>
+      <div class="m-row folder"><svg viewBox="0 0 24 24"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>Mixamo<span class="count">9</span></div>
+      <div class="m-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add folders</div>
+    </aside>
+    <main class="m-browser">
+      <div class="m-toolbar">
+        <div class="m-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search names and folders</div>
+        <span class="m-tool"><svg viewBox="0 0 24 24"><path d="m3.5 16 3.5 3.5 3.5-3.5M7 19.5v-15M20.5 8 17 4.5 13.5 8M17 4.5v15"/></svg></span>
+        <span class="m-seg"><span class="m-tool on"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span><span class="m-tool"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span></span>
+        <span class="m-slider"></span>
+      </div>
+      <div class="m-filters"><span class="m-chip on">All formats</span><span class="m-chip"><b>FBX</b>442</span><span class="m-chip"><b>GLB</b>263</span><span class="m-chip"><b>OGG</b>1,714</span><span class="m-total">8,400 files</span></div>
+      <div class="m-grid">
+        <div class="m-card on" data-k="model"><div class="shot"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></div><p class="nm">building_tower_blue</p><p class="meta"><span class="ext">fbx</span></p></div>
+        <div class="m-card" data-k="animation"><div class="shot"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="2"/><path d="m6 10 4-2 3.5 1L12 14l3.5 2.5L15 21M12 14l-2 3.5L6 19M13.5 9l2 3H19"/></svg></div><p class="nm">Standing Melee Attack</p><p class="meta"><span class="ext">fbx</span>0:02.5</p></div>
+        <div class="m-card" data-k="texture"><div class="shot"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 4.5-4.5L13 16M12 15l3-3 5 5"/><circle cx="15" cy="8.5" r="1.2"/></svg></div><p class="nm">hexagons_medieval</p><p class="meta"><span class="ext">png</span>1024×1024</p></div>
+        <div class="m-card" data-k="audio"><div class="shot"><svg viewBox="0 0 24 24"><path d="M3 11v2M5.5 8v8M8 10v4M10.5 5v14M13 9v6M15.5 7v10M18 10v4M20.5 11v2"/></svg></div><p class="nm">footstep_grass_03</p><p class="meta"><span class="ext">ogg</span>0:00.8</p></div>
+        <div class="m-card" data-k="model"><div class="shot"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></div><p class="nm">barrel_open</p><p class="meta"><span class="ext">glb</span></p></div>
+        <div class="m-card" data-k="animation"><div class="shot"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="2"/><path d="m6 10 4-2 3.5 1L12 14l3.5 2.5L15 21M12 14l-2 3.5L6 19M13.5 9l2 3H19"/></svg></div><p class="nm">Run Forward</p><p class="meta"><span class="ext">fbx</span>0:00.9</p></div>
+      </div>
+      <div class="m-toast">Turned 18 models in “blue”<b>Undo</b></div>
+    </main>
+    <div class="m-divider"></div>
+    <section class="m-viewer">
+      <header><div><b>building_tower_blue.fbx</b><small>~/Downloads/game-assets/KayKit/buildings</small></div><span class="m-btn">Open</span></header>
+      <div class="m-screen">
+        <div class="floor"></div>
+        <div class="m-float">
+          <span class="m-tool on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M4 12l8-8M5 16 16 5M8 19.5 19.5 8M12 20l8-8"/></svg></span>
+          <span class="m-tool"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></svg></span>
+          <span class="m-sep"></span>
+          <span class="m-tool on"><svg viewBox="0 0 24 24"><path d="M2.5 19.5 7 6.5h10l4.5 13zM4.7 13h14.6M10.3 6.5 9 19.5M13.7 6.5l1.3 13"/></svg></span>
+          <span class="m-tool"><svg viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+        </div>
+        <svg class="model" viewBox="0 0 24 30"><path d="M12 2 4 8h16zM6 8v18h12V8M9 26v-6h6v6M8 12h2v3H8zM14 12h2v3h-2z"/></svg>
+      </div>
+      <div class="m-transport">
+        <span class="m-play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></span>
+        <div class="m-scrub"><i></i></div><small>0:01.0 / 0:02.5</small>
+        <span class="m-tool on"><svg viewBox="0 0 24 24"><path d="M5 11V9.5A2.5 2.5 0 0 1 7.5 7H19l-3-3M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H5l3 3"/></svg></span>
+      </div>
+      <div class="m-inspector">
+        <div class="m-options">
+          <span>In place</span><span><span class="m-switch on"></span></span>
+          <span>Stand upright</span><span><span class="m-btn m-focus"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5M20 4v4.5h-4.5"/></svg>This model</span><span class="m-btn">Whole folder</span></span>
+          <span>Textures</span><span><span class="m-primary">Choose images</span></span>
+        </div>
+        <dl class="m-details"><div><dt>Format</dt><dd>FBX</dd></div><div><dt>File size</dt><dd>139 KB</dd></div><div><dt>Triangles</dt><dd>3,819</dd></div><div><dt>Bones</dt><dd>23</dd></div></dl>
+        <p class="m-warning">Can’t find 1 texture: tower_blue.png</p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script>
+// ---------- colour maths: OKLCH <-> sRGB, and WCAG contrast ----------
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const fromLinear = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
+function rgbToHex(rgb) { return '#' + rgb.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0')).join(''); }
+function hexToOklch(hex) {
+  const [r, g, b] = hexToRgb(hex).map(toLinear);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360];
+}
+function oklchToLinear(L, C, H) {
+  const a = C * Math.cos((H * Math.PI) / 180), b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+/** The colour as hex, with chroma lowered until it fits in sRGB. */
+function oklch(L, C, H) {
+  let lin = oklchToLinear(L, C, H);
+  while (C > 0 && lin.some((c) => c < -1e-4 || c > 1 + 1e-4)) lin = oklchToLinear(L, (C = Math.max(0, C - 0.002)), H);
+  return rgbToHex(lin.map(fromLinear));
+}
+const luminance = (hex) => { const [r, g, b] = hexToRgb(hex).map(toLinear); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** Moves lightness away from the surfaces until the colour reaches the ratio on every one of them. */
+function readable(L, C, H, surfaces, ratio, darker) {
+  for (let i = 0; i < 100; i++) {
+    const hex = oklch(L, C, H);
+    if (surfaces.every((s) => contrast(hex, s) >= ratio)) return hex;
+    L += darker ? -0.01 : 0.01;
+  }
+  return oklch(L, C, H);
+}
+
+// ---------- palettes: OKLCH [lightness, chroma, hue], or hex ----------
+const P = (h, c = 0.09, l = 0.86) => oklch(l, c, h);
+const PALETTES = [
+  { name: 'Sorbet', colors: [P(55, 0.085), P(165, 0.08), P(305, 0.08), P(95, 0.1, 0.9)] },
+  { name: 'Matcha latte', colors: [P(135, 0.09), P(235, 0.07), P(5, 0.07), P(75, 0.07, 0.87)] },
+  { name: 'Lagoon', colors: [P(195, 0.08), P(28, 0.09), P(275, 0.08), P(105, 0.1, 0.91)] },
+  { name: 'Lavender fields', colors: [P(295, 0.08), P(150, 0.07), P(15, 0.075), P(80, 0.09, 0.88)] },
+  { name: 'Macaron', colors: [P(125, 0.1, 0.87), P(350, 0.085), P(260, 0.08), P(60, 0.09)] },
+  { name: 'Fjord', colors: [P(235, 0.065), P(180, 0.065), P(325, 0.06), P(80, 0.06, 0.87)] },
+  { name: 'Bubblegum', colors: [P(345, 0.09), P(160, 0.085), P(100, 0.1, 0.91), P(270, 0.08)] },
+  { name: 'Goblin garden', colors: [P(130, 0.1, 0.85), P(310, 0.07), P(75, 0.1, 0.87), P(205, 0.075)] },
+  { name: 'Mint, peach, lilac', colors: [P(165, 0.085), P(50, 0.085), P(300, 0.08)] },
+  { name: 'Sky, butter, rose', colors: [P(230, 0.075), P(95, 0.1, 0.9), P(5, 0.08)] },
+  { name: 'Sage, clay, dusk', colors: [P(145, 0.07, 0.84), P(40, 0.08, 0.84), P(280, 0.07, 0.84)] },
+  { name: 'Today’s colours', note: 'what the app uses now, not pastel', colors: ['#a5cf63', '#7fc8e8', '#d79ae0', '#e6b450'] },
+];
+const NEUTRALS = { Graphite: [0, 0], Warm: [75, 0.01], Cool: [250, 0.012], 'Tinted by colour 1': [null, 0.012] };
+const ROLES = ['Accent and Models', 'Animations', 'Textures', 'Sounds'];
+
+// ---------- every token, for one mode ----------
+function tokens(colors, neutral, mode) {
+  const dark = mode === 'dark';
+  const [accentL, accentC, accentH] = hexToOklch(colors[0]);
+  const [nh, nc] = NEUTRALS[neutral];
+  const gh = nh ?? accentH;
+  const g = (l) => oklch(l, nc, gh);
+  const t = dark
+    ? { ground: g(0.185), panel: g(0.215), raised: g(0.265), line: g(0.3), track: g(0.42), text: g(0.94) }
+    : { ground: g(0.99), panel: g(0.968), raised: g(0.932), line: g(0.895), track: g(0.8), text: g(0.24) };
+  const surfaces = [t.ground, t.panel, t.raised];
+  t.soft = readable(dark ? 0.8 : 0.42, nc, gh, surfaces, 7, !dark);
+  t.faint = readable(dark ? 0.66 : 0.52, nc, gh, surfaces, 4.5, !dark);
+  t['screen-1'] = g(dark ? 0.275 : 0.985);
+  t['screen-2'] = g(dark ? 0.2 : 0.925);
+  t['floor-major'] = g(dark ? 0.47 : 0.72);
+  t['floor-minor'] = g(dark ? 0.32 : 0.86);
+  t.scheme = mode;
+
+  // The accent: a pastel fill with dark text on it in both modes, readable text and marks around it.
+  t.accent = colors[0];
+  t['accent-on'] = oklch(0.24, Math.min(accentC, 0.05), accentH);
+  t['accent-ground'] = dark ? oklch(0.31, Math.min(accentC * 0.45, 0.045), accentH) : oklch(0.935, Math.min(accentC * 0.5, 0.045), accentH);
+  const inkFor = (hex, against) => {
+    const [l, c, h] = hexToOklch(hex);
+    return dark ? readable(Math.max(l, 0.78), c, h, against, 4.5, false) : readable(0.55, Math.min(Math.max(c, 0.08) * 1.3, 0.15), h, against, 4.5, true);
+  };
+  t['accent-ink'] = inkFor(colors[0], [...surfaces, t['accent-ground']]);
+  t['accent-mark'] = dark ? readable(Math.max(accentL, 0.78), accentC, accentH, [t.panel, t['accent-ground']], 3, false)
+    : readable(0.62, Math.min(accentC * 1.6, 0.17), accentH, [t.panel, t.ground, t['accent-ground']], 3, true);
+  const kinds = ['model', 'animation', 'texture', 'audio'];
+  kinds.forEach((kind, i) => (t[kind] = inkFor(colors[i] ?? colors[1], [...surfaces, t['accent-ground']])));
+  t.warning = dark ? readable(0.8, 0.12, 60, surfaces, 4.5, false) : readable(0.55, 0.15, 50, surfaces, 4.5, true);
+  return t;
+}
+
+// ---------- the page ----------
+const saved = JSON.parse(localStorage.getItem('choice') || 'null');
+const edits = JSON.parse(localStorage.getItem('edits') || '{}');
+let current = saved?.palette ?? 'Sorbet';
+let neutral = saved?.neutral ?? 'Warm';
+const colorsOf = (name) => edits[name] ?? PALETTES.find((p) => p.name === name).colors;
+
+const stage = document.getElementById('stage');
+const mocks = {};
+for (const mode of ['dark', 'light']) {
+  const block = document.createElement('section');
+  const title = document.createElement('h2');
+  title.innerHTML = `<span>${mode === 'dark' ? 'Dark' : 'Light'}</span>`;
+  const checks = document.createElement('div');
+  checks.className = 'checks';
+  const mock = document.getElementById('mock').content.firstElementChild.cloneNode(true);
+  block.append(title, mock, checks);
+  stage.append(block);
+  mocks[mode] = { mock, checks };
+}
+
+function drawPalettes() {
+  const list = document.getElementById('palettes');
+  list.replaceChildren(...PALETTES.map((p) => {
+    const b = document.createElement('button');
+    b.className = 'palette';
+    b.setAttribute('aria-pressed', String(p.name === current));
+    const dots = document.createElement('span');
+    dots.className = 'dots';
+    for (const c of colorsOf(p.name)) { const i = document.createElement('i'); i.style.background = c; dots.append(i); }
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.innerHTML = `${p.name}${edits[p.name] ? ' <small>(changed)</small>' : ''}<br><small>${p.note ?? `${colorsOf(p.name).length} colours`}</small>`;
+    b.append(dots, name);
+    b.onclick = () => { current = p.name; draw(); };
+    return b;
+  }));
+  const seg = document.getElementById('neutrals');
+  seg.replaceChildren(...Object.keys(NEUTRALS).map((n) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.setAttribute('aria-pressed', String(n === neutral));
+    b.onclick = () => { neutral = n; draw(); };
+    return b;
+  }));
+}
+
+function drawRoles() {
+  const colors = colorsOf(current);
+  const roles = document.getElementById('roles');
+  roles.replaceChildren(...colors.flatMap((c, i) => {
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.value = c;
+    input.setAttribute('aria-label', ROLES[i]);
+    input.oninput = () => { const next = [...colorsOf(current)]; next[i] = input.value; edits[current] = next; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
+    const label = document.createElement('span');
+    label.textContent = i === 1 && colors.length === 3 ? 'Animations and Sounds' : ROLES[i];
+    const code = document.createElement('code');
+    code.textContent = c;
+    return [input, label, code];
+  }));
+}
+
+function check(t, label, fg, bg, ratio) {
+  const r = contrast(t[fg], t[bg]);
+  return `<span>${label} <b class="${r >= ratio ? 'ok' : 'bad'}">${r.toFixed(1)}:1 ${r >= ratio ? '✓' : '✗'}</b></span>`;
+}
+
+function css(all) {
+  const block = (t) => Object.entries(t).filter(([k]) => k !== 'scheme').map(([k, v]) => `  --${k}: ${v};`).join('\n');
+  return `/* Palette: ${current}${edits[current] ? ' (changed)' : ''}, greys: ${neutral}. Colours: ${colorsOf(current).join(' ')}.
+   Made with design/palette-picker.html */
+:root {
+  color-scheme: dark;
+${block(all.dark)}
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+${block(all.light).replace(/^/gm, '  ')}
+  }
+}`;
+}
+
+function draw() {
+  localStorage.setItem('choice', JSON.stringify({ palette: current, neutral }));
+  drawPalettes();
+  drawRoles();
+  const colors = colorsOf(current);
+  const all = {};
+  for (const mode of ['dark', 'light']) {
+    const t = (all[mode] = tokens(colors, neutral, mode));
+    const { mock, checks } = mocks[mode];
+    for (const [k, v] of Object.entries(t)) mock.style.setProperty(`--${k}`, v);
+    checks.innerHTML = [
+      check(t, 'Accent text', 'accent-ink', 'panel', 4.5),
+      check(t, 'Text on accent', 'accent-on', 'accent', 4.5),
+      check(t, 'Focus ring, switch', 'accent-mark', 'panel', 3),
+      check(t, 'Models label', 'model', 'ground', 4.5),
+      check(t, 'Animations label', 'animation', 'ground', 4.5),
+      check(t, 'Textures label', 'texture', 'ground', 4.5),
+      check(t, 'Sounds label', 'audio', 'ground', 4.5),
+      check(t, 'Faint text on controls', 'faint', 'raised', 4.5),
+      check(t, 'Warning', 'warning', 'panel', 4.5),
+    ].join('');
+  }
+  document.getElementById('css').value = css(all);
+}
+
+document.getElementById('copy').onclick = async () => {
+  const text = document.getElementById('css').value;
+  const area = document.getElementById('css');
+  try { await navigator.clipboard.writeText(text); } catch { area.select(); document.execCommand('copy'); }
+  document.getElementById('copied').textContent = `Copied “${current}” with ${neutral.toLowerCase()} greys. Paste it to Claude.`;
+};
+document.getElementById('reset').onclick = () => { delete edits[current]; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
+draw();
+</script>
+</body>
+</html>
