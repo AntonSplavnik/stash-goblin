@@ -141,9 +141,32 @@ reach at least 4.5:1, and nothing is smaller than 12px.
 ### Light and dark
 
 Every colour is a token in the first block of `style.css`, dark in `:root` and light in `:root[data-theme='light']`.
-That block is generated: open `design/palette-picker.html`, pick, press Copy choice and paste it over the block. The
-picker works out every token from 3 or 4 base colours and checks contrast. Don't hand-edit single colours there, or
-the light and dark versions drift apart.
+That block is generated, never hand-edited, or the light and dark versions drift apart.
+
+`design/palette-picker.html` generates it. It has no colour maths of its own: it loads the engine (`palette.js`) and
+Sanzo Wada's combinations (`wada.js`) from the user's universal style picker, which must sit next to this repo in
+`../style-picker` (github.com/AntonSplavnik/style-picker; its AGENTS.md explains the engine). The user picks one
+combination for the light theme and one for the dark, since one combination rarely makes both. The picker maps the
+universal tokens onto this app's names (`appTokens()`), shows the app as a mock-up in both themes with contrast checks,
+and "Copy for style.css" gives the block. From the command line, `node ../style-picker/cli.cjs --light N --dark N
+--format json` gives the same universal tokens.
+
+How the roles map:
+- Greys (`--ground`, `--panel`, `--raised`, `--line`, `--track`, `--hover`, text): tinted by each theme's base colour.
+- `--select`, `--select-ink`, `--select-line`: the second colour, for everything selected or pressed (sidebar rows,
+  format chips, segmented controls, pressed tool buttons, the selected card or list row). One colour means
+  "selected".
+- `--accent` and friends: only actions (primary buttons, switches, focus rings, progress, links like Undo).
+- `--model`, `--animation`, `--texture`, `--audio`: steady category colours (green, blue, purple, amber) from the
+  engine's `--cat-1..4`, not the palette's colours, so file types never look like actions. `--warning` stays clear of
+  the accent.
+
+**Not applied yet (as of 2026-12-18).** `style.css` still has the first generated block ("Today's colours", the
+old names without `--select*` and with `--hover` defined in the non-colour block), and selection still uses
+`--accent-ground` everywhere. To apply a chosen pair: paste the new block, delete `--hover` from the second `:root`
+block, and point the selected states listed above at `--select` and `--select-line` instead of the accent tokens
+(sidebar `.row`, `.chip[aria-pressed]`, `.choice`, `.tool[aria-pressed]`, `.button[aria-pressed]`, the selected
+`.card .shot` and `.list .card`). Then check both themes with the smoke test and screenshots.
 
 The main process owns the setting (`settings.json` in the data folder, View, Appearance, and the sidebar menu). It
 sets `nativeTheme.themeSource` for native menus, but Electron 45 doesn't pass a forced choice on to the page's

@@ -57,7 +57,8 @@ list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbna
 files to some formats, and says how many match.
 
 The app follows macOS between light and dark. To keep it one way, use View, Appearance in the menu bar, or the
-button next to Add folders. Its colours are picked in `design/palette-picker.html`.
+button next to Add folders. Its colours are picked in `design/palette-picker.html`, one combination from Sanzo Wada's
+*A Dictionary of Color Combinations* for each theme. It needs the universal style picker in `../style-picker`.
 
 The preview works like other 3D viewers. The buttons over its top right corner change how it's shown (textured,
 clay or wireframe, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,
