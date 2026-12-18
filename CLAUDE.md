@@ -185,6 +185,15 @@ The preview panel follows 3D viewers such as Sketchfab and Fab: each `View` puts
 the file actions sit in its header. Use `tool`/`toolToggle` for icon buttons (their name is the tooltip and the
 accessible name), `onOff` for switches and `choice` for segmented controls.
 
+### Motion
+
+The rules sit above the last block of `style.css`. Animate only what appears, goes away or is pressed: toasts, the
+help sheet and thumbnails that finish while on screen fade in for 200ms and out for 150ms, with `--ease-out`, using
+`@starting-style` (and `allow-discrete` for the dialog). Compact buttons press to 0.97; wide rows don't. Hover,
+selection, sorting and anything the keyboard repeats change at once, as in Finder. Only `transform` and `opacity` move.
+With reduced motion things still fade but nothing moves. A thumbnail that's already made appears at once: only
+`Grid.thumb()` passes `arrived`, so scrolling never fades.
+
 ## Gotchas that cost time
 
 - **three's FBX loader** crashes on some real files. `electron.vite.config.ts` patches it at build time, for Unreal's

@@ -193,7 +193,7 @@ export class Grid {
     asset.thumb = thumb;
     asset.info = info;
     const card = this.cards.get(id);
-    if (card) this.fill(card, asset);
+    if (card) this.fill(card, asset, true);
   }
 
   private build(): Card {
@@ -218,7 +218,8 @@ export class Grid {
     return card;
   }
 
-  private fill(card: Card, asset: Asset): void {
+  /** `arrived`: the thumbnail was just made, while the card is on screen, so it fades in. */
+  private fill(card: Card, asset: Asset, arrived = false): void {
     const state = `${asset.key} ${asset.thumb} ${asset.info}`;
     if (card.state === state) return;
     card.state = state;
@@ -234,13 +235,21 @@ export class Grid {
     card.bytes.textContent = fileSize(asset.size);
     if (asset.thumb === THUMB_READY && category === 'audio') {
       // A waveform is only a shape, so paint it in the sound colour of the current look.
-      const wave = h('div', { class: 'wave' });
+      const wave = h('div', { class: arrived ? 'wave arrive' : 'wave' });
       wave.style.setProperty('--picture', `url("stash://thumb/${asset.key}")`);
       card.shot.replaceChildren(wave);
     } else if (asset.thumb === THUMB_READY) {
       const image = h('img', { alt: '', draggable: false });
       image.src = `stash://thumb/${asset.key}`;
-      card.shot.replaceChildren(image);
+      if (!arrived) card.shot.replaceChildren(image);
+      else {
+        // Swap only once the picture is ready, so the fade shows the picture and not an empty box. The card may show
+        // another file by then.
+        image.classList.add('arrive');
+        void image.decode().catch(() => {}).then(() => {
+          if (card.state === state) card.shot.replaceChildren(image);
+        });
+      }
     } else {
       const placeholder = h('div', { class: 'placeholder' }, icon(category));
       if (asset.thumb === THUMB_FAILED) placeholder.append(asset.info || 'No preview');

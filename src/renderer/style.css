@@ -393,11 +393,31 @@ kbd { min-width: 22px; padding: 1px 6px; border-radius: 5px; background: var(--r
   .stage { flex: 1 0 160px; }
 }
 
+/*
+  Motion. Short, ease-out, and only where it explains something: what appears, what goes away, what was pressed.
+  Hover, selection, sorting and anything the keyboard repeats change at once, as in Finder, because they happen
+  hundreds of times a day. Enter 200ms, leave 150ms. With reduced motion things still fade, but nothing moves.
+*/
+.toast { transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+.toast.leaving { opacity: 0; transition-duration: 150ms; }
+@starting-style { .toast { opacity: 0; } }
+/* A thumbnail that finishes while it's on screen fades in; one that's already made appears at once. */
+.shot .arrive { transition: opacity 200ms var(--ease-out); }
+@starting-style { .shot .arrive { opacity: 0; } }
+.help, .help::backdrop { opacity: 0; transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), display 150ms allow-discrete, overlay 150ms allow-discrete; }
+.help[open], .help[open]::backdrop { opacity: 1; transition-duration: 200ms; }
+@starting-style { .help[open], .help[open]::backdrop { opacity: 0; } }
+
 @media (prefers-reduced-motion: no-preference) {
+  /* Compact controls give under the pointer. Wide rows don't: a whole row shrinking reads as a wobble. */
   button, .chip { transition: transform 120ms var(--ease-out); }
+  button:not(.row, .columns button):active { transform: scale(0.97); }
   .switch, .switch .knob { transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out); }
-  button:active { transform: scale(0.97); }
-  .toast { transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
-  @starting-style { .toast { opacity: 0; transform: translateY(8px); } }
+  .arrow .icon { transition: transform 150ms var(--ease-out); }
+  .toast.leaving { transform: translateY(4px); }
+  @starting-style { .toast { transform: translateY(8px); } }
+  .help { transform: scale(0.96); }
+  .help[open] { transform: none; }
+  @starting-style { .help[open] { transform: scale(0.96); } }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

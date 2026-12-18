@@ -6,11 +6,18 @@ const SHOW_MS = 4000;
 const region = h('div', { class: 'toasts', role: 'status' });
 document.body.append(region);
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** How long a toast takes to fade out (style.css, .toast.leaving). */
+const LEAVE_MS = 150;
 
 /** Confirms something that just happened. With an action, such as Undo, it stays until it's dismissed. */
 export function toast(text: string, action?: { label: string; run: () => void }): void {
   clearTimeout(timer);
-  const close = () => region.replaceChildren();
+  const close = () => {
+    const shown = region.firstElementChild;
+    if (!shown || shown.classList.contains('leaving')) return;
+    shown.classList.add('leaving');
+    setTimeout(() => shown.remove(), LEAVE_MS);
+  };
   if (!action) {
     region.replaceChildren(h('div', { class: 'toast' }, text));
     timer = setTimeout(close, SHOW_MS);
