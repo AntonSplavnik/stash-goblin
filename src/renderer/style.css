@@ -85,6 +85,7 @@ nav .row[data-kind='audio'] .icon { color: var(--audio); }
 .remove:hover { color: var(--text); }
 .row:hover .remove, .row:focus-within .remove { display: inline-flex; }
 .row.root:hover .count { display: none; }
+.tree .count.away { color: var(--warning); }
 .scanning .count { animation: pulse 1.2s ease-in-out infinite; color: var(--accent); }
 
 /* Adding folders is the one thing a new library needs, so it's always in view and spelled out */
@@ -161,6 +162,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 .blank { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: var(--soft); }
 .blank h2 { font-size: 17px; font-weight: 600; color: var(--text); }
 .blank p { max-width: 340px; text-wrap: balance; }
+.blank .where { color: var(--faint); user-select: text; overflow-wrap: anywhere; }
+.blank .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .primary, .secondary { height: 32px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .secondary { background: var(--raised); color: var(--text); }
 .secondary:hover { background: var(--line); }

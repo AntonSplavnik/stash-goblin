@@ -85,6 +85,12 @@ export const plural = (n: number, word: string) => `${number(n)} ${word}${n === 
 
 export const number = (n: number) => n.toLocaleString('en-US');
 
+/** Whether a path is a folder or lies inside it. */
+export const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
+
+/** A path for reading, with the home folder written as ~. */
+export const tidyPath = (path: string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+
 /** A setting that survives restarts. */
 export function remembered<T>(key: string, fallback: T): { get(): T; set(value: T): void } {
   let value = fallback;

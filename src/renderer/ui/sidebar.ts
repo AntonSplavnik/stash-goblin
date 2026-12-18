@@ -1,5 +1,5 @@
 import type { Category, Folder, QueryResult, Root } from '../../shared/types.ts';
-import { h, icon, type IconName, number } from './dom.ts';
+import { h, icon, type IconName, inside, number } from './dom.ts';
 import { helpButton } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -55,6 +55,13 @@ export class Sidebar {
     this.onFolder(path);
   }
 
+  /** Takes a folder out of the library, with Undo. */
+  async remove(root: Root): Promise<void> {
+    await window.stash.removeRoot(root.path);
+    if (inside(this.folder, root.path)) this.setFolder('');
+    toast(`Removed “${root.name}” from the library. Your files are untouched.`, { label: 'Undo', run: () => void window.stash.undoRemoveRoot() });
+  }
+
   async refresh(roots: Root[]): Promise<void> {
     const turn = ++this.drawing;
     const rows = await Promise.all(roots.map((root) => this.branch(root, 0, root)));
@@ -88,16 +95,17 @@ export class Sidebar {
     row.style.paddingLeft = `${6 + depth * 14}px`;
     if (folder.hasChildren) row.setAttribute('aria-expanded', String(isOpen));
     if (root?.scanning) row.classList.add('scanning');
-    row.append(h('span', { class: 'count' }, root?.offline ? 'offline' : number(folder.count)));
+    const away = root?.missing ? 'missing' : root?.offline ? 'offline' : '';
+    row.append(h('span', { class: `count${away ? ' away' : ''}` }, away || number(folder.count)));
+    if (root?.missing) row.title = `Can’t find ${folder.path}. Click for ways to fix this.`;
+    else if (root?.offline) row.title = `${folder.path} is on a drive that isn’t connected`;
     if (root) {
       const remove = h('button', {
         class: 'remove', title: 'Remove from library (your files stay where they are)', aria: { label: `Remove ${folder.name} from library` },
       }, icon('close'));
-      remove.onclick = async (e) => {
+      remove.onclick = (e) => {
         e.stopPropagation();
-        await window.stash.removeRoot(root.path);
-        if (this.folder.startsWith(root.path)) this.setFolder('');
-        toast(`Removed “${folder.name}” from the library. Your files are untouched.`, { label: 'Undo', run: () => void window.stash.undoRemoveRoot() });
+        this.remove(root);
       };
       row.append(remove);
     }

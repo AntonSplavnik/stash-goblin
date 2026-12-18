@@ -1,8 +1,9 @@
-import type { Category, Query, QueryResult, Sort } from '../shared/types.ts';
-import { h, icon, number, plural, remembered } from './ui/dom.ts';
+import type { Category, Query, QueryResult, Root, Sort } from '../shared/types.ts';
+import { h, icon, inside, number, plural, remembered, tidyPath } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
+import { toast } from './ui/toast.ts';
 import { Viewer } from './ui/viewer.ts';
 
 const SORTS: [Sort, string][] = [['folder', 'By folder'], ['name', 'By name'], ['newest', 'Newest first'], ['largest', 'Largest first']];
@@ -87,7 +88,7 @@ async function refresh(fromTop: boolean): Promise<void> {
   drawChips(result.exts);
   grid.show(result.ids, fromTop);
   total.textContent = roots.length ? plural(result.ids.length, NOUNS[query.category]) : '';
-  drawBlank(roots.length === 0, result, roots.some((r) => r.scanning));
+  drawBlank(roots, result);
 }
 
 function drawChips(exts: [string, number][]): void {
@@ -112,12 +113,13 @@ function folderChip(): HTMLElement {
   return chip;
 }
 
-function drawBlank(noFolders: boolean, { ids, counts }: QueryResult, scanning: boolean): void {
+function drawBlank(roots: Root[], { ids, counts }: QueryResult): void {
   const noResults = !ids.length;
   blank.hidden = !noResults;
   grid.element.hidden = noResults;
   if (!noResults) return;
-  if (noFolders) {
+  const lost = roots.find((r) => r.missing && query.folder && inside(query.folder, r.path));
+  if (!roots.length) {
     const add = h('button', { class: 'primary' }, 'Add folders');
     add.onclick = () => void window.stash.addRoots();
     blank.replaceChildren(
@@ -125,7 +127,9 @@ function drawBlank(noFolders: boolean, { ids, counts }: QueryResult, scanning: b
       h('p', {}, 'Pick the folders where you keep models, animations, textures and sounds. Your files stay where they are.'),
       add,
     );
-  } else if (scanning) {
+  } else if (lost) {
+    blank.replaceChildren(...missingFolder(lost));
+  } else if (roots.some((r) => r.scanning)) {
     blank.replaceChildren(h('h2', {}, 'Looking through your folders…'));
   } else {
     const elsewhere = query.category !== 'all' && counts.all > 0;
@@ -148,9 +152,50 @@ function drawBlank(noFolders: boolean, { ids, counts }: QueryResult, scanning: b
   }
 }
 
+/** What to say about a library folder that was moved, renamed or deleted, with the two ways out. */
+function missingFolder(root: Root): HTMLElement[] {
+  const locate = h('button', { class: 'primary' }, 'Locate folder…');
+  locate.onclick = () => void window.stash.locateRoot(root.path);
+  const remove = h('button', { class: 'secondary' }, 'Remove from library');
+  remove.onclick = () => void sidebar.remove(root);
+  return [
+    h('h2', {}, `Can’t find “${root.name}”`),
+    h('p', { class: 'where' }, tidyPath(root.path)),
+    h('p', {}, 'It was moved, renamed or deleted, and it isn’t anywhere nearby. If you moved it, show where it is now. Its files are hidden until then.'),
+    h('div', { class: 'buttons' }, locate, remove),
+  ];
+}
+
+/** Folders already known to be missing, so the news is only given once. */
+let missing: Set<string> | null = null;
+function noticeMissing(roots: Root[]): void {
+  const now = new Set(roots.filter((r) => r.missing).map((r) => r.path));
+  const fresh = roots.filter((r) => r.missing && missing && !missing.has(r.path));
+  missing = now;
+  if (!fresh.length) return;
+  const [root] = fresh;
+  // The file on show can't be opened any more, so don't leave it there looking usable.
+  if (viewer.asset && fresh.some((r) => inside(viewer.asset!.path, r.path))) viewer.show(null);
+  toast(fresh.length > 1 ? `Can’t find ${plural(fresh.length, 'library folder')}. They were moved, renamed or deleted.` : `Can’t find “${root.name}”. It was moved, renamed or deleted.`, {
+    label: 'Show',
+    run: () => sidebar.setFolder(root.path),
+  });
+}
+
+window.stash.onRelocated(({ from, to }) => {
+  const [oldName, newName] = [from, to].map((p) => p.split('/').pop());
+  toast(oldName === newName
+    ? `“${oldName}” moved to ${tidyPath(to.slice(0, -newName!.length - 1))}. The library moved with it.`
+    : `“${oldName}” is now called “${newName}”. The library followed it.`);
+  if (query.folder && inside(query.folder, from)) sidebar.setFolder(to + query.folder.slice(from.length));
+  if (viewer.asset && inside(viewer.asset.path, from)) viewer.renamed();
+});
+
 window.stash.onChanged(async () => {
   refresh(false);
-  sidebar.refresh(await window.stash.roots());
+  const roots = await window.stash.roots();
+  sidebar.refresh(roots);
+  noticeMissing(roots);
 });
 
 // ---- keyboard
@@ -189,4 +234,8 @@ divider.onkeydown = (e) => {
 };
 
 refresh(true);
-window.stash.roots().then((roots) => sidebar.refresh(roots));
+window.stash.roots().then((roots) => {
+  sidebar.refresh(roots);
+  // Folders that were already missing at launch are shown in the sidebar, without news.
+  missing = new Set(roots.filter((r) => r.missing).map((r) => r.path));
+});

@@ -1,12 +1,12 @@
 import { WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../../shared/formats.ts';
-import type { Asset } from '../../shared/types.ts';
+import type { Asset, Root } from '../../shared/types.ts';
 import { SoundView } from '../view/audio.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
 import { EmptyModel } from '../view/load.ts';
 import type { View } from '../view/view.ts';
-import { fileSize, h } from './dom.ts';
+import { fileSize, h, inside } from './dom.ts';
 import { welcomeTips } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -34,7 +34,7 @@ export class Viewer {
   private textures: TextureView;
   private sounds = new SoundView();
   private view: View | null = null;
-  private asset: Asset | null = null;
+  private shown: Asset | null = null;
   private turn = 0;
 
   constructor(parent: HTMLElement) {
@@ -60,13 +60,9 @@ export class Viewer {
   async show(asset: Asset | null): Promise<void> {
     const turn = ++this.turn;
     const current = () => turn === this.turn;
-    this.asset = asset;
+    this.shown = asset;
     this.actions.hidden = !asset;
-    this.name.textContent = asset?.name ?? '';
-    this.name.title = asset?.name ?? '';
-    // The marks stop the browser from moving the leading slash when it shortens the start of the path.
-    this.path.textContent = asset ? `\u200e${asset.path.slice(0, -asset.name.length - 1)}\u200e` : '';
-    this.path.title = asset?.path ?? '';
+    this.title(asset);
     if (!asset) {
       this.use(null);
       this.say(welcomeTips());
@@ -91,15 +87,40 @@ export class Viewer {
     } catch (e) {
       if (!current()) return;
       console.warn('Preview failed', asset.path, e);
+      const roots = await window.stash.roots();
+      if (!current()) return;
       view.clear();
       this.controls.hidden = true;
       this.screen.classList.add('empty');
-      this.say(this.explain(e));
+      const away = roots.find((r) => (r.offline || r.missing) && inside(asset.path, r.path));
+      this.say(away ? this.unreachable(away) : this.explain(e));
       this.facts.textContent = `${asset.ext.toUpperCase()}  ·  ${fileSize(asset.size)}`;
       this.warning.textContent = '';
     } finally {
       clearTimeout(spinner);
     }
+  }
+
+  /** The file on show. */
+  get asset(): Asset | null {
+    return this.shown;
+  }
+
+  /** The file on show is somewhere else now, because its folder moved. The preview stays as it is. */
+  async renamed(): Promise<void> {
+    const { shown } = this;
+    const [latest] = shown ? await window.stash.assets([shown.id]) : [];
+    if (!latest || this.shown !== shown) return;
+    this.shown = latest;
+    this.title(latest);
+  }
+
+  private title(asset: Asset | null): void {
+    this.name.textContent = asset?.name ?? '';
+    this.name.title = asset?.name ?? '';
+    // The marks stop the browser from moving the leading slash when it shortens the start of the path.
+    this.path.textContent = asset ? `\u200e${asset.path.slice(0, -asset.name.length - 1)}\u200e` : '';
+    this.path.title = asset?.path ?? '';
   }
 
   /** Returns true if the key did something. */
@@ -113,7 +134,7 @@ export class Viewer {
   private fileActions(): HTMLElement {
     const action = (label: string, run: (id: number) => void) => {
       const button = h('button', { class: 'link' }, label);
-      button.onclick = () => this.asset && run(this.asset.id);
+      button.onclick = () => this.shown && run(this.shown.id);
       return button;
     };
     return h('div', { class: 'actions' },
@@ -133,6 +154,21 @@ export class Viewer {
       h('p', {}, empty
         ? 'The model it points to is often in another folder, such as “Mesh”. Try searching for part of its name.'
         : 'Another app may still open it. Use “Open in default app” below.'));
+  }
+
+  /** The file is fine, but its folder can't be reached right now. */
+  private unreachable(root: Root): HTMLElement {
+    if (root.offline) {
+      return h('div', { class: 'problem' },
+        h('h2', {}, 'The drive isn’t connected'),
+        h('p', {}, `“${root.name}” is on a drive that’s unplugged. Connect it to preview this file. The library shows it again by itself.`));
+    }
+    const locate = h('button', { class: 'primary' }, 'Locate folder…');
+    locate.onclick = () => void window.stash.locateRoot(root.path);
+    return h('div', { class: 'problem' },
+      h('h2', {}, `Can’t find “${root.name}”`),
+      h('p', {}, 'The library folder this file was in was moved, renamed or deleted.'),
+      locate);
   }
 
   /** Arrow keys and zoom keys, so the preview doesn't need a mouse. */
