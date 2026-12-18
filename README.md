@@ -21,13 +21,19 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Textures | PNG, JPG, WebP, GIF, BMP, SVG, AVIF, ICO, TGA, TIFF, PSD, EXR, HDR, DDS, KTX2, HEIC |
 | Sounds | WAV, OGG, MP3, FLAC, M4A, AAC, Opus |
 
-- Motion-only files play on a default character, shaped to fit the skeleton in the file. Switch between Character,
-  Bones and Both under the preview. Blue is the character's left, orange is the right. Skeletons that aren't a
-  person with two arms and two legs show as bones.
+- Motion-only files play on a default character, shaped to fit the skeleton in the file. Switch between Mannequin,
+  Bones and both under the preview, in Show as. Blue is the character's left, orange is the right. Skeletons that
+  aren't a person with two arms and two legs show as bones.
+- Animations can play on your own characters. Open a rigged character and press Use for animations. From then on
+  every animation of a person plays on it, whatever its skeleton is called, and Show as switches between your
+  characters and the file's own body. The character is sized to the animation, so its feet stay on the floor.
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - Models that came without textures can wear any image from your library: open Textures under the preview, click a part
   and choose one. Stand upright turns models that were saved lying down. Both can be copied to every model in the same folder, with
   Undo. The app remembers them per model and never changes the file.
+- Moved or renamed library folders are followed, along with everything the app remembers about their files. If a
+  folder can't be found, it's marked missing and its files are hidden until you locate it or remove it. Folders
+  on an unplugged drive stay listed and come back when it's plugged in again.
 - AIFF files are listed but can't be played.
 - Unreal `.uasset` and Unity `.mat` files aren't supported yet.
 
@@ -57,6 +63,7 @@ its default app or copy its path.
 - `src/renderer/view`: loading and drawing assets with three.js. The big preview and the thumbnails share this code.
 - `src/renderer/view/humanoid.ts` works out which joint is which body part, and `mannequin.ts` builds the default
   character around them. To support a rig it doesn't recognise, start with the names in `humanoid.ts`.
+- `src/renderer/view/retarget.ts` plays one skeleton's animation on another, and `view/cast.ts` loads your characters for it.
 - `src/renderer/view/paint.ts` puts chosen images on models, and `ui/painter.ts` is the panel for choosing them.
 - `src/renderer/ui`: the sidebar, grid and viewer panel.
 - `src/shared`: types and the list of formats. To add a format, list it in `formats.ts` and load it in

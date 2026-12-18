@@ -60,7 +60,15 @@ folders, Copy path and dragging out. Copy path writes to the user's real clipboa
 SQLite (`node:sqlite`) stores `roots`, `assets` and `looks`. An in-memory copy answers every query: filtering, sorting
 and the folder tree are plain JavaScript over cached sorted arrays. Scanning skips hidden folders, `node_modules`,
 `.app` bundles, Unity `Library/Temp/…` (next to `ProjectSettings`) and Unreal `Intermediate/Saved/Binaries` (next to a
-`.uproject`). `fs.watch` with `recursive` keeps it live. Unplugged drives are marked offline, not emptied.
+`.uproject`). `fs.watch` with `recursive` keeps it live.
+
+A library folder that disappears is either **offline** (under `/Volumes` with its drive gone: files stay listed) or
+was moved. The `roots` table keeps each folder's `dev`/`ino`. `Library.search` finds the folder through
+`/.vol/<dev>/<ino>` (resolved by running `/bin/pwd -P` there), then among its old neighbours by contents. Either way,
+some of the files it had must be at the same relative paths. `relocate` rewrites asset paths, looks and the image
+paths inside looks, and emits `moved` so `thumbs.ts` renames thumbnails instead of drawing them again. A folder it
+can't find is **missing**: its files are hidden from queries but kept, for `locate-root`. `check()` runs every 5 s
+and on window focus to notice drives and folders coming and going. Tests pass `{ volumes }` to fake a drive.
 
 `sniff.ts` sorts models from animations at scan time by reading file headers only. For FBX that's the `Definitions`
 block in the first 64 KB: `Geometry` means it has a mesh, `AnimationCurveNode` means it has motion. An asset can be
@@ -103,6 +111,13 @@ Models:
   name and skeleton structure. `mannequin.ts` builds a `SkinnedMesh` around those joints in the resting pose, so it
   must be created before any clip plays. Files that aren't humanoid fall back to `bones.ts`.
 - **`paint.ts`** applies a `Look`: images per part (`'*'` is the whole model) and an upright turn.
+- **Your own characters** (`retarget.ts`, `cast.ts`): `Rig` keeps every joint's resting matrix in `stand` space,
+  taken before any clip plays, and finds the `Humanoid` in any rigged model. `Retarget` pairs two humanoids by body
+  part (spine chains of different lengths are shared out, and fingers are matched by name). Per joint it applies the
+  source's rotation away from its rest to the character's rest, after bending that rest so each limb points where
+  the source's limb points at rest. The character's holder sits in `stand`, sized to the same leg length, so turns
+  and "In place" carry it. Character ids live in localStorage (`characters`, `playOn`), and `Cast` keeps the chosen
+  one loaded between files. Thumbnails always use the mannequin.
 
 Thumbnails (`thumb.ts`) reuse this code, so they match the preview.
 
@@ -140,4 +155,4 @@ reach at least 4.5:1, and nothing is smaller than 12px.
 ## Not supported yet
 
 Unreal `.uasset` (about 3,800 of the user's files are saved by UE 5.6+), Unity `.mat` materials, playing AIFF, a 3D
-view for `.blend`, and playing motion-only animations on the user's own characters (needs retargeting).
+view for `.blend`, and retargeting skeletons that aren't a person (animals, creatures with extra limbs).
