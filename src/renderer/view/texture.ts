@@ -1,7 +1,7 @@
 import { Vector2, type WebGLRenderer } from 'three';
 import { assetUrl, PICTURE_ONLY } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { choice, h, toggle } from '../ui/dom.ts';
+import { choice, divider, h, option, tool, toolToggle } from '../ui/dom.ts';
 import { CHANNELS, ImagePlane, type LoadedImage, loadImage } from './image.ts';
 import type { Shown, View } from './view.ts';
 
@@ -9,11 +9,12 @@ const MARGIN = 48;
 
 /** Pan and zoom an image, look at one channel at a time, or see how it tiles. */
 export class TextureView implements View {
-  readonly tools = h('div', { class: 'tools' });
+  readonly tools = h('div', { class: 'tools', role: 'toolbar', aria: { label: 'View' } });
+  readonly options = h('div', { class: 'options' });
   private renderer: WebGLRenderer;
   private plane = new ImagePlane(true);
   private image: LoadedImage | null = null;
-  private zoomLabel = h('span', { class: 'zoom' });
+  private zoomLabel = h('span', { class: 'zoom', title: 'Zoom' });
   private fitted = true;
   private dirty = true;
 
@@ -49,11 +50,12 @@ export class TextureView implements View {
     this.plane.set({ channel: 0, tile: false });
     this.buildTools(image);
     this.frame();
-    const facts = [`${image.width} × ${image.height} px`];
-    if (image.hdr) facts.push('HDR');
-    if (asset.ext === 'blend') return { facts: ['Picture saved by Blender'] };
+    if (asset.ext === 'blend') return { details: [], note: 'This is the small picture Blender saved inside the file.' };
     // macOS hands us a scaled-down picture of these, so its size isn't the file's size.
-    return { facts: PICTURE_ONLY.has(asset.ext) ? ['Drawn by macOS'] : facts };
+    if (PICTURE_ONLY.has(asset.ext)) return { details: [], note: 'macOS drew this picture, so it may be smaller than the file.' };
+    const details: [string, string][] = [['Dimensions', `${image.width} × ${image.height}`]];
+    if (image.hdr) details.push(['Range', 'HDR']);
+    return { details };
   }
 
   clear(): void {
@@ -93,30 +95,29 @@ export class TextureView implements View {
   }
 
   private buildTools(image: LoadedImage): void {
-    const actual = h('button', { class: 'toggle', title: 'One image pixel per screen pixel' }, '100%');
+    const actual = h('button', { class: 'tool', title: 'Actual size: one image pixel per screen pixel' }, '1:1');
     actual.onclick = () => this.zoomAt(this.middle(), 1 / this.plane.zoom);
-    const fit = h('button', { class: 'toggle', title: 'Fit in view (F)' }, 'Fit');
-    fit.onclick = () => this.frame();
-    const tools: Node[] = [
+    this.tools.replaceChildren(
       choice('Channel', image.hdr ? CHANNELS.slice(1) : CHANNELS, image.hdr ? 'RGB' : 'RGBA', (c) => {
         this.plane.set({ channel: CHANNELS.indexOf(c) });
         this.dirty = true;
       }),
-      toggle('Tile', 'Repeat the image to check its seams', false, (tile) => {
+      divider(),
+      toolToggle('tile', 'Tile: repeat the image to check its seams', false, (tile) => {
         this.plane.set({ tile });
         this.dirty = true;
       }),
-      fit, actual, this.zoomLabel,
-    ];
-    if (image.hdr) {
-      const exposure = h('input', { type: 'range', min: '-6', max: '6', step: '0.1', value: '0', aria: { label: 'Exposure' } });
-      exposure.oninput = () => {
-        this.plane.set({ exposure: 2 ** Number(exposure.value) });
-        this.dirty = true;
-      };
-      tools.push(h('label', { class: 'slider' }, 'Exposure', exposure));
-    }
-    this.tools.replaceChildren(...tools);
+      divider(),
+      this.zoomLabel,
+      actual,
+      tool('frame', 'Fit in view', () => this.frame(), 'F'),
+    );
+    const exposure = h('input', { type: 'range', min: '-6', max: '6', step: '0.1', value: '0', aria: { label: 'Exposure' } });
+    exposure.oninput = () => {
+      this.plane.set({ exposure: 2 ** Number(exposure.value) });
+      this.dirty = true;
+    };
+    this.options.replaceChildren(...(image.hdr ? [option('Exposure', exposure)] : []));
   }
 
   private zoomAt(point: Vector2, factor: number): void {
@@ -130,7 +131,7 @@ export class TextureView implements View {
   }
 
   private changed(): void {
-    this.zoomLabel.textContent = `Zoom ${Math.round(this.plane.zoom * 100)}%`;
+    this.zoomLabel.textContent = `${Math.round(this.plane.zoom * 100)}%`;
     this.dirty = true;
   }
 

@@ -1,7 +1,7 @@
 import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
-import { choice, h, number, plural, remembered, toggle } from '../ui/dom.ts';
+import { choice, divider, h, icon, number, onOff, option, plural, remembered, tool, toolToggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
 import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
@@ -20,6 +20,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const SHADING = ['Textured', 'Clay', 'Wireframe'] as const;
 type Shading = (typeof SHADING)[number];
+const SHADING_ICONS = { Textured: 'textured', Clay: 'clay', Wireframe: 'wireframe' } as const;
 
 const keepInPlace = remembered('keepInPlace', true);
 const showGrid = remembered('showGrid', true);
@@ -33,7 +34,8 @@ const OWN_BODY = 'own';
 
 /** Orbit, zoom and pan around a model, and play its animations. */
 export class ModelView implements View {
-  readonly tools = h('div', { class: 'tools' });
+  readonly tools = h('div', { class: 'tools', role: 'toolbar', aria: { label: 'View' } });
+  readonly options = h('div', { class: 'options' });
   readonly transport: HTMLElement;
   readonly panel: HTMLElement;
   private painter = new PainterPanel();
@@ -45,7 +47,7 @@ export class ModelView implements View {
   private stage: Stage;
   private controls: OrbitControls;
   private player: Transport;
-  private clips = h('div', { class: 'clips', role: 'group', aria: { label: 'Animations' } });
+  private clips = h('select', { aria: { label: 'Animation' } });
   private rig: Rig | null = null;
   private cast: Cast;
   /** Your characters that are still in the library, for the Show as menu. */
@@ -78,8 +80,9 @@ export class ModelView implements View {
     const speed = h('select', { title: 'Speed', aria: { label: 'Speed' } });
     for (const s of [0.25, 0.5, 1, 1.5, 2]) speed.append(h('option', { value: String(s), selected: s === speedSetting.get() }, `${s}×`));
     speed.onchange = () => speedSetting.set(Number(speed.value));
-    const loop = toggle('Loop', 'Repeat the animation. When off, it plays once and stops.', loopSetting.get(), (on) => loopSetting.set(on));
+    const loop = toolToggle('loop', 'Loop. When off, the animation plays once and stops.', loopSetting.get(), (on) => loopSetting.set(on));
     this.player = new Transport(speed, loop);
+    this.clips.onchange = () => this.play(Number(this.clips.value));
     this.player.onPlay = (playing) => {
       // Pressing play at the end means "again".
       if (playing && this.rig && this.rig.time >= this.rig.duration) this.seek(0);
@@ -100,7 +103,7 @@ export class ModelView implements View {
       // A press that travelled was for turning the model, not for picking a part.
       if (this.painter.isOpen && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 4) this.pickPart(e);
     });
-    this.transport = h('div', { class: 'animation' }, this.clips, this.player.element);
+    this.transport = this.player.element;
   }
 
   async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
@@ -136,12 +139,9 @@ export class ModelView implements View {
 
     const { clips } = model;
     this.clips.replaceChildren(...clips.map((clip, i) => {
-      const length = isStill(clip) ? 'pose' : `${clip.duration.toFixed(clip.duration < 10 ? 1 : 0)}s`;
-      const button = h('button', { class: 'chip', title: clip.name }, h('span', { class: 'label' }, clip.name || `Clip ${i + 1}`), h('span', { class: 'count' }, length));
-      button.onclick = () => this.play(i);
-      return button;
+      const length = isStill(clip) ? 'pose' : `${clip.duration.toFixed(clip.duration < 10 ? 1 : 0)} s`;
+      return h('option', { value: String(i) }, `${clip.name || `Clip ${i + 1}`}  ·  ${length}`);
     }));
-    this.clips.hidden = clips.length < 2;
     this.transport.hidden = !clips.length;
     if (clips.length) this.play(firstClip(clips));
     else this.frame();
@@ -149,18 +149,18 @@ export class ModelView implements View {
     this.buildTools();
     if (painting && !model.bonesOnly && !rig.character) this.openPainter();
 
-    const list: string[] = [];
+    const details: [string, string][] = [];
     if (!model.bonesOnly) {
-      list.push(
-        `${number(facts.triangles)} triangles`, `${number(facts.vertices)} vertices`,
-        plural(facts.materials, 'material'), plural(facts.textures, 'texture'),
+      details.push(
+        ['Triangles', number(facts.triangles)], ['Vertices', number(facts.vertices)],
+        ['Materials', number(facts.materials)], ['Textures', number(facts.textures)],
       );
     }
-    if (facts.bones) list.push(plural(facts.bones, 'bone'));
-    if (clips.length) list.push(plural(clips.length, 'clip'));
+    if (facts.bones) details.push(['Bones', number(facts.bones)]);
+    if (clips.length) details.push(['Clips', number(clips.length)]);
     const missing = [...model.missing, ...this.paint.missing];
     return {
-      facts: list,
+      details,
       warning: missing.length ? `Can’t find ${plural(missing.length, 'texture')}: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` : '',
     };
   }
@@ -301,6 +301,7 @@ export class ModelView implements View {
     const look = latest.look ?? PLAIN_LOOK;
     this.painter.setLook(look);
     this.choose(look);
+    this.buildTools();
   }
 
   private openPainter(): void {
@@ -386,10 +387,10 @@ export class ModelView implements View {
     for (const a of this.characters) {
       if (a.id !== this.asset?.id) mine.append(h('option', { value: String(a.id), selected: String(a.id) === chosen }, a.name.replace(/\.[^.]+$/, '')));
     }
-    if (!mine.children.length) mine.append(h('option', { disabled: true }, 'Open a character, press “Use for animations”'));
+    if (!mine.children.length) mine.append(h('option', { disabled: true }, 'Open a character, turn on “Use for animations”'));
     select.append(mine);
     select.onchange = () => void this.playOn(select.value);
-    return h('label', { class: 'picker' }, 'Show as', select);
+    return select;
   }
 
   private async playOn(value: string): Promise<void> {
@@ -431,75 +432,78 @@ export class ModelView implements View {
     this.seek(0);
     // People who ask their system for less motion press play themselves.
     this.player.setPlaying(!!this.rig.clip && !isStill(this.rig.clip) && !reducedMotion.matches);
-    [...this.clips.children].forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
-    // The list is still hidden while a model loads, so wait until it has a size.
-    requestAnimationFrame(() => this.clips.children[index]?.scrollIntoView({ block: 'nearest' }));
+    this.clips.value = String(index);
     this.buildTools();
   }
 
+  /** Fills the toolbar over the preview, and the settings under it, for the model on show. */
   private buildTools(): void {
-    const { rig } = this;
-    if (!rig) return;
+    const { rig, asset } = this;
+    if (!rig || !asset) return;
     const tools: Node[] = [];
     if (!rig.model.bonesOnly) {
       tools.push(choice('Shading', SHADING, this.shading, (s) => {
         this.shading = s;
         this.shade();
-      }));
-      if (rig.hasBones) {
-        tools.push(toggle('Bones', 'Draw the skeleton over the model', !!rig.bones, (on) => {
-          rig.showBones(on);
-          this.dirty = true;
-        }));
-      }
+      }, SHADING_ICONS), divider());
     }
-    if (rig.canRetarget && (rig.mannequin || this.characters.some((a) => a.id !== this.asset?.id))) {
-      tools.push(this.bodyMenu(rig));
-    } else if (rig.mannequin) {
-      tools.push(choice('Show as', LOOKS, lookSetting.get(), (look) => {
-        lookSetting.set(look);
-        rig.setLook(look);
+    tools.push(toolToggle('floor', 'Grid', showGrid.get(), (on) => {
+      showGrid.set(on);
+      this.stage.showFloor(on, true);
+      this.dirty = true;
+    }));
+    if (!rig.model.bonesOnly && rig.hasBones) {
+      tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', !!rig.bones, (on) => {
+        rig.showBones(on);
         this.dirty = true;
-      }));
-    }
-    if (rig.isCharacter && this.asset) {
-      tools.push(toggle('Use for animations', 'Play the animations you open on this character', castSetting.get().includes(this.asset.id), (on) => this.adopt(on)));
-    }
-    if (rig.travels) {
-      tools.push(toggle('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {
-        keepInPlace.set(on);
-        rig.holdInPlace(on);
-        this.frame();
       }));
     }
     tools.push(
-      toggle('Grid', 'Show the floor grid', showGrid.get(), (on) => {
-        showGrid.set(on);
-        this.stage.showFloor(on, true);
-        this.dirty = true;
-      }),
-      toggle('Spin', 'Turn the model slowly', this.spinning, (on) => (this.spinning = on)),
+      toolToggle('spin', 'Spin: turn the model slowly', this.spinning, (on) => (this.spinning = on)),
+      divider(),
+      tool('frame', 'Fit in view', () => this.frame(), 'F'),
     );
-    const upright = h('button', { class: 'toggle upright', title: 'Turn a model that was saved lying down. Each click turns it 90° more.' }, 'Stand upright');
+
+    const options: Node[] = [];
+    if (rig.model.clips.length > 1) options.push(option('Animation', this.clips));
+    if (rig.canRetarget && (rig.mannequin || this.characters.some((a) => a.id !== asset.id))) {
+      options.push(option('Show as', this.bodyMenu(rig)));
+    } else if (rig.mannequin) {
+      options.push(option('Show as', choice('Show as', LOOKS, lookSetting.get(), (look) => {
+        lookSetting.set(look);
+        rig.setLook(look);
+        this.dirty = true;
+      })));
+    }
+    if (rig.travels) {
+      options.push(option('In place', onOff('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {
+        keepInPlace.set(on);
+        rig.holdInPlace(on);
+        this.frame();
+      })));
+    }
+    if (rig.isCharacter) {
+      options.push(option('Use for animations', onOff('Use for animations', 'Play the animations you open on this character', castSetting.get().includes(asset.id), (on) => this.adopt(on))));
+    }
+    const upright = h('button', { class: 'button', title: 'Turn a model that was saved lying down. Each click turns it 90° more.' }, icon('turn'), 'This model');
     upright.onclick = () => {
       const look = { ...this.chosen, turn: (this.chosen.turn + 1) % 4 };
       this.painter.setLook(look);
       this.choose(look);
       this.buildTools();
-      // The buttons were just replaced, so keep the keyboard on the same one.
-      this.tools.querySelector<HTMLElement>('.upright')?.focus();
     };
-    tools.push(upright);
-    const all = h('button', { class: 'toggle', title: 'Turn every model in this folder 90° more, this one too. Each click turns them again.' }, 'Turn whole folder');
-    all.onclick = () => void this.turnFolder();
-    tools.push(all);
+    const folder = h('button', { class: 'button', title: 'Turn every model in this folder 90° more, this one too. Each click turns them again.' }, icon('turn'), 'Whole folder');
+    folder.onclick = () => void this.turnFolder();
+    const angle = h('span', { class: 'count' }, this.chosen.turn ? `${this.chosen.turn * 90}°` : '');
+    options.push(option('Stand upright', upright, folder, angle));
     if (!rig.model.bonesOnly && !rig.character) {
-      tools.push(toggle('Textures', 'Put images on a model that came without them', this.painter.isOpen, (on) => (on ? this.openPainter() : this.closePainter())));
+      const open = this.painter.isOpen;
+      const textures = h('button', { class: 'button', title: 'Put images from your library on a model that came without them', aria: { pressed: String(open) } }, icon('texture'), 'Choose images');
+      textures.onclick = () => (open ? this.closePainter() : this.openPainter());
+      options.push(option('Textures', textures));
     }
-    const reset = h('button', { class: 'toggle', title: 'Fit the whole model in view (F)' }, 'Reset view');
-    reset.onclick = () => this.frame();
-    tools.push(reset);
-    this.tools.replaceChildren(...tools);
+    keepFocus(this.tools, () => this.tools.replaceChildren(...tools));
+    keepFocus(this.options, () => this.options.replaceChildren(...options));
   }
 
   private shade(): void {
@@ -522,4 +526,12 @@ export class ModelView implements View {
     for (const [mesh, material] of this.originals) mesh.material = material;
     this.originals.clear();
   }
+}
+
+/** Rebuilding a row of controls would lose the keyboard's place in it, so put it back on the same control. */
+function keepFocus(row: HTMLElement, rebuild: () => void): void {
+  const controls = () => [...row.querySelectorAll<HTMLElement>('button, select, input')];
+  const at = controls().indexOf(document.activeElement as HTMLElement);
+  rebuild();
+  if (at >= 0) controls()[at]?.focus();
 }

@@ -36,11 +36,12 @@ try {
     const card = page.locator('.card', { has: page.locator('img') }).first();
     await card.waitFor({ timeout: 30_000 });
     await card.click();
-    await page.locator('#viewer .facts', { hasText: '·' }).waitFor({ timeout: 30_000 });
+    await page.locator('#viewer .details dd').first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
     const message = await page.locator('.message').textContent();
     if (message) problems.push(`${kind}: ${message}`);
-    console.log(`${kind}: ${count} found, showing ${await page.locator('#viewer h1').textContent()} (${await page.locator('.facts').textContent()})`);
+    const details = await page.locator('#viewer .details > div').allInnerTexts();
+    console.log(`${kind}: ${count} found, showing ${await page.locator('#viewer h1').textContent()} (${details.map((d) => d.replace('\n', ' ')).join(', ')})`);
     await page.screenshot({ path: join(shots, `smoke-${kind}.png`) });
     if (kind === 'audio') continue;
     if (kind === 'animation') await page.keyboard.press('Space');

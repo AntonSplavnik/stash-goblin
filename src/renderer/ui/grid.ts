@@ -7,7 +7,7 @@ const PADDING = 16;
 const TOP = 2;
 const LABEL_HEIGHT = 52;
 const LIST_ROW = 34;
-/** Card widths for the size slider. Below the smallest card, the grid turns into a list. */
+/** Card widths for the size slider. */
 export const SMALLEST_CARD = 84;
 export const LARGEST_CARD = 260;
 /** Rows kept ready above and below the visible ones. */
@@ -36,14 +36,16 @@ export class Grid {
   private cards = new Map<number, Card>();
   private spare: Card[] = [];
   private cellWidth: number;
+  private list: boolean;
   private columns = 1;
   private selected = -1;
   private selectedId = 0;
   private frame = 0;
   private lastWanted = '';
 
-  constructor(cellWidth: number) {
+  constructor(cellWidth: number, list: boolean) {
     this.cellWidth = cellWidth;
+    this.list = list;
     this.element = h('div', { class: 'grid', tabIndex: 0, role: 'listbox', aria: { label: 'Files' } }, this.sheet);
     this.element.addEventListener('scroll', () => this.schedule(), { passive: true });
     this.element.addEventListener('keydown', (e) => this.key(e));
@@ -52,9 +54,18 @@ export class Grid {
   }
 
   setCellWidth(width: number): void {
+    this.relayout(() => (this.cellWidth = width));
+  }
+
+  /** Shows the files as rows instead of cards. */
+  setList(list: boolean): void {
+    this.relayout(() => (this.list = list));
+  }
+
+  private relayout(change: () => void): void {
     // Stay at the same place in the library while the rows change size around it.
     const top = Math.floor(this.element.scrollTop / this.rowHeight) * this.columns;
-    this.cellWidth = width;
+    change();
     this.layout();
     this.element.scrollTop = Math.floor(top / this.columns) * this.rowHeight;
     this.reveal();
@@ -62,7 +73,7 @@ export class Grid {
   }
 
   private get isList(): boolean {
-    return this.cellWidth < SMALLEST_CARD;
+    return this.list;
   }
 
   /** Shows a new list. The selection stays on the same asset if it's still there. */

@@ -5,8 +5,8 @@ import { SoundView } from '../view/audio.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
 import { EmptyModel } from '../view/load.ts';
-import type { View } from '../view/view.ts';
-import { fileSize, h, inside } from './dom.ts';
+import type { Shown, View } from '../view/view.ts';
+import { fileSize, h, inside, tool } from './dom.ts';
 import { welcomeTips } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -25,9 +25,13 @@ export class Viewer {
   /** The preview and any panel that opens over it. */
   private stage = h('div', { class: 'stage' }, this.screen);
   private message = h('div', { class: 'message', role: 'status' });
-  private controls = h('div', { class: 'controls' });
-  private facts = h('p', { class: 'facts' });
+  /** Play button, scrubber and time, for animations and sounds. */
+  private bar = h('div', { class: 'bar' });
+  private details = h('dl', { class: 'details' });
+  private note = h('p', { class: 'note' });
   private warning = h('p', { class: 'warning' });
+  /** Settings and details under the preview. */
+  private inspector = h('div', { class: 'inspector' });
   private actions = this.fileActions();
   private renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   private models: ModelView;
@@ -45,8 +49,8 @@ export class Viewer {
     this.screen.append(this.renderer.domElement, this.sounds.canvas, this.message);
     this.screen.onkeydown = (e) => this.move(e);
     parent.append(
-      h('header', { class: 'title' }, this.name, this.path),
-      this.stage, this.controls, h('footer', {}, this.facts, this.warning, this.actions),
+      h('header', { class: 'title' }, h('div', { class: 'names' }, this.name, this.path), this.actions),
+      this.stage, this.bar, this.inspector,
     );
     new ResizeObserver(() => this.resize()).observe(this.screen);
     const loop = (now: number) => {
@@ -66,8 +70,7 @@ export class Viewer {
     if (!asset) {
       this.use(null);
       this.say(welcomeTips());
-      this.facts.textContent = '';
-      this.warning.textContent = '';
+      this.inspector.hidden = true;
       return;
     }
 
@@ -81,21 +84,19 @@ export class Viewer {
       if (!shown || !current()) return;
       this.say('');
       this.screen.classList.remove('empty');
-      this.facts.textContent = [asset.ext.toUpperCase(), fileSize(asset.size), ...shown.facts].join('  ·  ');
-      this.warning.textContent = shown.warning ?? '';
-      this.controls.hidden = false;
+      this.describe(asset, shown);
+      this.showControls(true);
     } catch (e) {
       if (!current()) return;
       console.warn('Preview failed', asset.path, e);
       const roots = await window.stash.roots();
       if (!current()) return;
       view.clear();
-      this.controls.hidden = true;
+      this.showControls(false);
       this.screen.classList.add('empty');
       const away = roots.find((r) => (r.offline || r.missing) && inside(asset.path, r.path));
       this.say(away ? this.unreachable(away) : this.explain(e));
-      this.facts.textContent = `${asset.ext.toUpperCase()}  ·  ${fileSize(asset.size)}`;
-      this.warning.textContent = '';
+      this.describe(asset, { details: [] });
     } finally {
       clearTimeout(spinner);
     }
@@ -131,19 +132,27 @@ export class Viewer {
     return true;
   }
 
+  /** What the file is, as a grid of labels and values, with anything worth a warning under it. */
+  private describe(asset: Asset, { details, note, warning }: Shown): void {
+    const rows: [string, string][] = [['Format', asset.ext.toUpperCase()], ['File size', fileSize(asset.size)], ...details];
+    this.details.replaceChildren(...rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
+    this.note.textContent = note ?? '';
+    this.warning.textContent = warning ?? '';
+    this.inspector.hidden = false;
+  }
+
+  /** The buttons in the header, as in Quick Look: open it, find it, or copy where it is. */
   private fileActions(): HTMLElement {
-    const action = (label: string, run: (id: number) => void) => {
-      const button = h('button', { class: 'link' }, label);
-      button.onclick = () => this.shown && run(this.shown.id);
-      return button;
-    };
+    const run = (action: (id: number) => void) => () => this.shown && action(this.shown.id);
+    const open = h('button', { class: 'button', title: 'Open in the default app' }, 'Open');
+    open.onclick = run((id) => void window.stash.open(id));
     return h('div', { class: 'actions' },
-      action('Show in Finder', (id) => void window.stash.reveal(id)),
-      action('Open in default app', (id) => void window.stash.open(id)),
-      action('Copy path', async (id) => {
+      open,
+      tool('folder', 'Show in Finder', run((id) => void window.stash.reveal(id))),
+      tool('copy', 'Copy path', run(async (id) => {
         await window.stash.copyPath(id);
         toast('Path copied');
-      }));
+      })));
   }
 
   private explain(e: unknown): HTMLElement {
@@ -153,7 +162,7 @@ export class Viewer {
       h('p', {}, e instanceof Error ? e.message : ''),
       h('p', {}, empty
         ? 'The model it points to is often in another folder, such as “Mesh”. Try searching for part of its name.'
-        : 'Another app may still open it. Use “Open in default app” below.'));
+        : 'Another app may still open it. Use Open, at the top.'));
   }
 
   /** The file is fine, but its folder can't be reached right now. */
@@ -185,15 +194,26 @@ export class Viewer {
 
   private use(view: View | null): void {
     this.view?.clear();
+    this.view?.tools.remove();
     this.view = view;
     const drawsSound = view === this.sounds;
     this.renderer.domElement.hidden = drawsSound || !view;
     this.sounds.canvas.hidden = !drawsSound;
     this.screen.classList.toggle('empty', true);
-    this.controls.hidden = true;
+    if (view) this.screen.append(view.tools);
     this.stage.replaceChildren(this.screen, ...(view?.panel ? [view.panel] : []));
-    this.controls.replaceChildren(...(view ? [view.transport ?? '', view.tools] : []));
+    this.bar.replaceChildren(view?.transport ?? '');
+    this.inspector.replaceChildren(view?.options ?? '', this.details, this.note, this.warning);
+    this.showControls(false);
     this.resize();
+  }
+
+  /** The controls only make sense once something is on show. */
+  private showControls(on: boolean): void {
+    const { view } = this;
+    if (view) view.tools.hidden = !on;
+    if (view?.options) view.options.hidden = !on;
+    this.bar.hidden = !on;
   }
 
   private say(text: string | HTMLElement, busy = false): void {

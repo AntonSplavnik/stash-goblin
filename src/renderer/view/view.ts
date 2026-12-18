@@ -1,15 +1,19 @@
 import type { Asset } from '../../shared/types.ts';
 
 export interface Shown {
-  /** Short facts for the line under the preview. */
-  facts: string[];
+  /** Label and value pairs for the details under the preview. */
+  details: [string, string][];
+  /** Something worth knowing about how the preview was made. */
+  note?: string;
   warning?: string;
 }
 
 /** One kind of preview. The viewer panel owns the canvas and decides which view uses it. */
 export interface View {
-  /** Buttons shown under the preview. */
+  /** Icon buttons that float over the preview, for how it's shown. */
   readonly tools: HTMLElement;
+  /** Settings under the preview, one labelled line each (see `option()`). */
+  readonly options?: HTMLElement;
   /** Playback controls, if this kind of asset has any. */
   readonly transport?: HTMLElement;
   /** A panel that opens over the side of the preview. */

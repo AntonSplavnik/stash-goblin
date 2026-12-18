@@ -1,5 +1,5 @@
 import type { Category, Query, QueryResult, Root, Sort } from '../shared/types.ts';
-import { h, icon, inside, number, plural, remembered, tidyPath } from './ui/dom.ts';
+import { choice, h, icon, inside, number, plural, remembered, tidyPath } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
@@ -11,6 +11,9 @@ const SEARCH_DELAY_MS = 120;
 const NOUNS: Record<Category, string> = { all: 'file', model: 'model', animation: 'animation', texture: 'texture', audio: 'sound' };
 
 const cardSize = remembered('cardSize', 128);
+// The size slider used to turn into a list at its left end.
+const listView = remembered('listView', cardSize.get() < SMALLEST_CARD);
+if (cardSize.get() < SMALLEST_CARD) cardSize.set(128);
 const sortSetting = remembered<Sort>('sort', 'folder');
 const viewerWidth = remembered('viewerWidth', 0.42);
 
@@ -19,26 +22,34 @@ const query: Query = { text: '', category: 'all', exts: [], folder: '', sort: so
 const browser = document.getElementById('browser')!;
 const sidebar = new Sidebar(document.getElementById('sidebar')!);
 const viewer = new Viewer(document.getElementById('viewer')!);
-const grid = new Grid(cardSize.get());
+const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
 
 // ---- toolbar
 
 const search = h('input', { type: 'search', placeholder: 'Search names and folders', spellcheck: false, aria: { label: 'Search' } });
-const sort = h('select', { title: 'Sort', aria: { label: 'Sort' } });
+// A native menu behind an icon, as Finder's sort button is.
+const sort = h('select', { aria: { label: 'Sort' } });
 for (const [value, label] of SORTS) sort.append(h('option', { value, selected: value === query.sort }, label));
-// The last stretch on the left is the list, wide enough to hit without aiming.
-const LIST_STOP = SMALLEST_CARD - 24;
+const sortButton = h('label', { class: 'tool menu' }, icon('sort'), sort);
+const showSort = () => (sortButton.title = `Sort: ${SORTS.find(([value]) => value === sort.value)![1]}`);
+showSort();
 const size = h('input', {
-  type: 'range', min: String(LIST_STOP), max: String(LARGEST_CARD), value: String(cardSize.get()),
-  title: 'Thumbnail size. All the way left shows a list.', aria: { label: 'Thumbnail size' },
+  type: 'range', min: String(SMALLEST_CARD), max: String(LARGEST_CARD), value: String(cardSize.get()),
+  title: 'Thumbnail size', aria: { label: 'Thumbnail size' },
 });
-const total = h('span', { class: 'count', role: 'status' });
+size.hidden = listView.get();
+const layout = choice('View', ['Grid', 'List'] as const, listView.get() ? 'List' : 'Grid', (view) => {
+  listView.set(view === 'List');
+  size.hidden = listView.get();
+  grid.setList(listView.get());
+}, { Grid: 'all', List: 'list' });
+const total = h('span', { class: 'total', role: 'status' });
 const chips = h('div', { class: 'chips', role: 'group', aria: { label: 'File formats' } });
 const blank = h('div', { class: 'blank' });
 browser.append(
-  h('div', { class: 'toolbar' }, h('label', { class: 'search' }, icon('search'), search, total), sort, size),
-  chips,
+  h('div', { class: 'toolbar' }, h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
+  h('div', { class: 'filters' }, chips, total),
   h('div', { class: 'results' }, grid.element, blank),
 );
 
@@ -59,14 +70,12 @@ search.onkeydown = (e) => {
 };
 sort.onchange = () => {
   sortSetting.set(sort.value as Sort);
+  showSort();
   update({ sort: sort.value as Sort });
 };
 size.oninput = () => {
   cardSize.set(Number(size.value));
   grid.setCellWidth(Number(size.value));
-};
-size.onchange = () => {
-  if (Number(size.value) < SMALLEST_CARD) size.value = String(LIST_STOP);
 };
 
 // ---- searching
@@ -91,12 +100,18 @@ async function refresh(fromTop: boolean): Promise<void> {
   drawBlank(roots, result);
 }
 
+/** One button per format, as a scope bar: none pressed means every format. */
 function drawChips(exts: [string, number][]): void {
+  const formats = exts.length > 1 ? exts : [];
+  const all = h('button', { class: 'chip', aria: { pressed: String(!query.exts.length) } }, 'All formats');
+  all.onclick = () => update({ exts: [] });
   chips.replaceChildren(
     ...(query.folder ? [folderChip()] : []),
-    ...(exts.length > 1 ? exts : []).map(([ext, count]) => {
+    ...(formats.length ? [all] : []),
+    ...formats.map(([ext, count]) => {
       const on = query.exts.includes(ext);
-      const chip = h('button', { class: 'chip', aria: { pressed: String(on) } }, ext, h('span', { class: 'count' }, number(count)));
+      const chip = h('button', { class: 'chip', title: `Only .${ext} files. Pick more than one to combine them.`, aria: { pressed: String(on) } },
+        h('span', { class: 'ext' }, ext), h('span', { class: 'count' }, number(count)));
       chip.onclick = () => update({ exts: on ? query.exts.filter((e) => e !== ext) : [...query.exts, ext] });
       return chip;
     }),

@@ -1,6 +1,6 @@
 import { assetUrl } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { h, remembered, toggle } from '../ui/dom.ts';
+import { h, onOff, option, remembered, toolToggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
 import { clock, drawWaveform, readWaveform, type Waveform } from './sound.ts';
 import type { Shown, View } from './view.ts';
@@ -16,10 +16,14 @@ const volume = remembered('volume', 0.8);
 /** Plays a sound and shows its waveform. Click or drag on the waveform to seek. */
 export class SoundView implements View {
   readonly tools = h('div', { class: 'tools' });
+  readonly options = h('div', { class: 'options' });
   readonly transport: HTMLElement;
   readonly canvas = h('canvas', { class: 'waveform' });
   private audio = new Audio();
-  private player = new Transport();
+  private player = new Transport(toolToggle('loop', 'Loop', loop.get(), (on) => {
+    this.audio.loop = on;
+    loop.set(on);
+  }));
   private wave: Waveform | null = null;
   private url = '';
   private loading: AbortController | null = null;
@@ -55,13 +59,9 @@ export class SoundView implements View {
       audio.volume = Number(level.value);
       volume.set(audio.volume);
     };
-    this.tools.append(
-      toggle('Play on select', 'Play each sound as soon as you select it', autoplay.get(), (on) => autoplay.set(on)),
-      toggle('Loop', 'Repeat the sound', loop.get(), (on) => {
-        audio.loop = on;
-        loop.set(on);
-      }),
-      h('label', { class: 'slider' }, 'Volume', level),
+    this.options.append(
+      option('Volume', level),
+      option('Play on select', onOff('Play on select', 'Play each sound as soon as you select it', autoplay.get(), (on) => autoplay.set(on))),
     );
   }
 
@@ -69,13 +69,13 @@ export class SoundView implements View {
     this.clear();
     this.url = this.audio.src = assetUrl(asset.path);
     if (autoplay.get()) this.play();
-    if (asset.size > MAX_DECODE) return { facts: [], warning: 'This file is too long to draw a waveform for' };
+    if (asset.size > MAX_DECODE) return { details: [], warning: 'This file is too long to draw a waveform for' };
     this.loading = new AbortController();
     const wave = await readWaveform(this.url, BARS, this.loading.signal);
     if (!current()) return null;
     this.wave = wave;
     this.dirty = true;
-    return { facts: [clock(wave.duration, true), wave.channels === 1 ? 'Mono' : wave.channels === 2 ? 'Stereo' : `${wave.channels} channels`] };
+    return { details: [['Length', clock(wave.duration, true)], ['Channels', wave.channels === 1 ? 'Mono' : wave.channels === 2 ? 'Stereo' : String(wave.channels)]] };
   }
 
   clear(): void {

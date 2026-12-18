@@ -32,7 +32,18 @@ const ICONS = {
   play: '<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.500"/>',
   loop: '<path d="M5 11V9.500A2.500 2.500 0 0 1 7.500 7H19l-3-3M19 13v1.500a2.500 2.500 0 0 1-2.500 2.500H5l3 3"/>',
-  frame: '<path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/>',
+  frame: '<path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/><circle cx="12" cy="12" r="2.500"/>',
+  sort: '<path d="m3.500 16 3.500 3.500 3.500-3.500M7 19.500v-15M20.500 8 17 4.500 13.500 8M17 4.500v15"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.500 6h.01M4.500 12h.01M4.500 18h.01" stroke-width="2.600"/>',
+  textured: '<circle cx="12" cy="12" r="8.500"/><path d="M4 12l8-8M5 16 16 5M8 19.500 19.500 8M12 20l8-8"/>',
+  clay: '<circle cx="12" cy="12" r="8.500" fill="currentColor" fill-opacity=".3"/><path d="M7.600 10.200a4.800 4.800 0 0 1 3.400-3.200"/>',
+  wireframe: '<circle cx="12" cy="12" r="8.500"/><ellipse cx="12" cy="12" rx="3.600" ry="8.500"/><path d="M3.500 12h17"/>',
+  floor: '<path d="M2.500 19.500 7 6.500h10l4.500 13zM4.700 13h14.600M10.300 6.500 9 19.500M13.700 6.500l1.300 13"/>',
+  bones: '<path d="M17 10c.700-.700 1.690 0 2.500 0a2.500 2.500 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.500 2.500 0 1 0-5 0c0 .810.700 1.800 0 2.500l-7 7c-.700.700-1.690 0-2.500 0a2.500 2.500 0 0 0 0 5c.280 0 .5.220.5.500a2.500 2.500 0 1 0 5 0c0-.810-.700-1.800 0-2.500z"/>',
+  spin: '<path d="M12 3.500v9"/><path d="M8.500 9.700C5.200 10.300 3 11.600 3 13c0 2.200 4 4 9 4 .9 0 1.800-.100 2.600-.200"/><path d="M15.500 9.700c3.300.600 5.500 1.900 5.500 3.300 0 1-.800 1.900-2.200 2.600"/><path d="m12.500 14.700 2.300 2.100-2 2.300"/>',
+  turn: '<path d="M20 12a8 8 0 1 1-2.400-5.700L20 8.500"/><path d="M20 4v4.500h-4.500"/>',
+  copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 5.500V5a1.500 1.500 0 0 0-1.500-1.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/>',
+  tile: '<rect x="3.500" y="3.500" width="17" height="17" rx="2"/><path d="M12 3.500v17M3.500 12h17"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -54,11 +65,50 @@ export function toggle(label: string, title: string, pressed: boolean, change: (
   return button;
 }
 
-/** A row of buttons where exactly one is chosen. */
-export function choice<T extends string>(name: string, options: readonly T[], chosen: T, change: (value: T) => void): HTMLElement {
-  const group = h('div', { class: 'choice', role: 'group', aria: { label: name } });
+/** A small button that only shows an icon. Its name and shortcut show on hover. */
+export function tool(name: IconName, label: string, run: () => void, key = ''): HTMLButtonElement {
+  const button = h('button', { class: 'tool', title: key ? `${label} (${key})` : label, aria: { label } }, icon(name));
+  button.onclick = run;
+  return button;
+}
+
+/** An icon button that stays pressed. */
+export function toolToggle(name: IconName, label: string, pressed: boolean, change: (on: boolean) => void): HTMLButtonElement {
+  const button = tool(name, label, () => {
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(on));
+    change(on);
+  });
+  button.setAttribute('aria-pressed', String(pressed));
+  return button;
+}
+
+/** An on/off switch. The knob moves, so on and off differ by more than colour. */
+export function onOff(label: string, title: string, on: boolean, change: (on: boolean) => void): HTMLButtonElement {
+  const button = h('button', { class: 'switch', role: 'switch', title, aria: { checked: String(on), label } }, h('span', { class: 'knob' }));
+  button.onclick = () => {
+    const next = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', String(next));
+    change(next);
+  };
+  return button;
+}
+
+/** One labelled line of the settings under the preview. */
+export function option(label: string, ...controls: Child[]): HTMLElement {
+  return h('div', { class: 'option' }, h('span', { class: 'option-label' }, label), h('div', { class: 'option-controls' }, ...controls));
+}
+
+/** A thin line between groups of tools. */
+export const divider = () => h('span', { class: 'divider', aria: { hidden: 'true' } });
+
+/** A row of buttons where exactly one is chosen. With icons, the names show on hover. */
+export function choice<T extends string>(name: string, options: readonly T[], chosen: T, change: (value: T) => void, icons?: Record<T, IconName>): HTMLElement {
+  const group = h('div', { class: `choice${icons ? ' icons' : ''}`, role: 'group', aria: { label: name } });
   for (const option of options) {
-    const button = h('button', { aria: { pressed: String(option === chosen) } }, option);
+    const button = icons
+      ? h('button', { class: 'tool', title: option, aria: { label: option, pressed: String(option === chosen) } }, icon(icons[option]))
+      : h('button', { aria: { pressed: String(option === chosen) } }, option);
     button.onclick = () => {
       for (const b of group.children) b.setAttribute('aria-pressed', String(b === button));
       change(option);
