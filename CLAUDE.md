@@ -1,0 +1,143 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Stash Goblin is a local Mac app (Electron + three.js, vanilla TypeScript, no UI framework) for browsing game-asset
+folders: models, animations, textures and sounds. The window has three columns: a sidebar (asset types and the folder
+tree), a virtual grid or list of thumbnails, and an interactive preview. It only ever reads the library folders. Its
+own data lives in `~/Library/Application Support/Stash Goblin` (`library.db` and `thumbnails/`). The README lists the
+features, formats and keys from a user's point of view.
+
+## Commands
+
+```sh
+npx install-electron                  # once after npm install: Electron no longer downloads itself
+npm run dev                           # electron-vite with hot reload
+npm run typecheck                     # tsc 7, no emit
+npm test                              # node --test test/*.test.ts (Node runs the TypeScript directly)
+node --test test/library.test.ts                          # one file
+node --test --test-name-pattern="remembers" test/*.test.ts  # one test by name
+npm run smoke -- <folder> [<folder>…] # opens the real app on real folders with a throwaway library, previews each type, checks zoom
+npm run package                       # dist/Stash Goblin-darwin-arm64/Stash Goblin.app, ad-hoc signed
+npm run package -- dist/new           # build elsewhere if that copy is open
+npm run icon                          # build/logo.png → build/icon.icns
+```
+
+The user runs the installed copy in `/Applications/Stash Goblin.app`. After a change worth shipping: package, check
+that no `Stash Goblin.app/Contents/MacOS/Stash Goblin` process is running, then replace it with `ditto` and
+`codesign --verify --deep`. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
+pushed to a private GitHub repo (`origin`, branch `main`). The user wants small, separate commits.
+
+## Driving the app in tests
+
+`scripts/smoke.mjs` shows the pattern: `playwright-core`'s `_electron.launch` with these environment variables, so a
+test never touches the user's library or collides with a running copy (the app holds a single-instance lock per data
+folder):
+
+- `STASH_GOBLIN_DATA=<temp dir>`: a separate data folder.
+- `STASH_GOBLIN_ROOTS=<path>:<path>`: library folders to add on start.
+- Pass `--mute-audio`. Sounds play as soon as they're selected.
+
+Electron's own `dialog`, `clipboard` and `webContents.startDrag` can be stubbed through `app.evaluate` to test adding
+folders, Copy path and dragging out. Copy path writes to the user's real clipboard unless it's stubbed.
+
+## Architecture
+
+### Processes
+
+- **Main** (`src/main`). `index.ts` wires everything and handles IPC. Every handler checks that the sender is the main
+  window. Handlers take ids, never paths, except where the path is checked against the library. Undo endpoints take
+  no arguments at all.
+- **Preload** (`src/preload/index.ts`) exposes `window.stash`. The windows are sandboxed, so the preload is built as
+  CommonJS (`index.cjs`, see `electron.vite.config.ts`).
+- **Renderer pages**: `index.html` is the interface. `thumb.html` runs in two hidden windows that draw thumbnails, one
+  for models and one for images and sounds, so a slow model never holds up a folder of sounds.
+
+### Library (`src/main/library.ts`)
+
+SQLite (`node:sqlite`) stores `roots`, `assets` and `looks`. An in-memory copy answers every query: filtering, sorting
+and the folder tree are plain JavaScript over cached sorted arrays. Scanning skips hidden folders, `node_modules`,
+`.app` bundles, Unity `Library/Temp/…` (next to `ProjectSettings`) and Unreal `Intermediate/Saved/Binaries` (next to a
+`.uproject`). `fs.watch` with `recursive` keeps it live. Unplugged drives are marked offline, not emptied.
+
+`sniff.ts` sorts models from animations at scan time by reading file headers only. For FBX that's the `Definitions`
+block in the first 64 KB: `Geometry` means it has a mesh, `AnimationCurveNode` means it has motion. An asset can be
+both, and appears under Models and under Animations.
+
+### Thumbnails
+
+The grid asks for the thumbnails it shows (`wantThumbs`). A new request replaces the old one, and the texture panel
+has its own queue that goes first. `thumbs.ts` sends a job to a hidden window, which renders with the same view code as
+the big preview and sends back a WebP, saved as `thumbnails/<key>.webp`. The key is a hash of path, size, mtime,
+`THUMB_VERSION` and the model's look, and `stash://thumb/<key>` is cached as immutable. **Anything that changes a
+thumbnail's picture must change its key.** Raising `THUMB_VERSION` discards every thumbnail. A missing file heals
+itself: the protocol reports it, and the asset is queued again.
+
+### The `stash://` protocol (`src/main/protocol.ts`)
+
+- `app/…` serves the interface with a strict CSP. Nothing inside an asset can reach the network.
+- `asset/<path>` serves a library file, with range requests so audio can seek. If a model asks for a texture that
+  isn't where it says, `Library.findTexture` finds the closest file with the same name (or stem) in the same library
+  folder.
+- `picture/<path>` turns PSD and HEIC into PNG with macOS Quick Look. For `.blend` it uses the preview Blender embeds
+  in the file (`blend.ts`).
+- `thumb/<key>` serves cached thumbnails.
+
+### Previews (`src/renderer/view`)
+
+Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView` and `SoundView`. They share one
+WebGL renderer owned by `ui/viewer.ts`, which also handles loading turns, errors and keyboard control. Rendering is on
+demand through a `dirty` flag.
+
+Models:
+
+- **`load.ts`** picks the loader, waits for textures, turns Phong/Lambert materials into standard ones and marks
+  animated plain nodes as joints (some mocap has no bones). It throws `EmptyModel` for files with nothing in them.
+- **`rig.ts`** wraps a loaded model. It plays clips with a manual clock (`pose(time)`) and turns the model through an
+  inner `stand` group. Its bounds follow the joints across the whole clip, plus a margin measured once from the mesh.
+  "In place" applies only to skeletons with hips: it cancels a separate root bone exactly, but removes only a smoothed
+  route from the hips, so their sway stays. The camera follows big vertical travel (`rise`).
+- **Motion-only files**: `joints.ts` decides which joints form the body. `humanoid.ts` maps them to body parts by
+  name and skeleton structure. `mannequin.ts` builds a `SkinnedMesh` around those joints in the resting pose, so it
+  must be created before any clip plays. Files that aren't humanoid fall back to `bones.ts`.
+- **`paint.ts`** applies a `Look`: images per part (`'*'` is the whole model) and an upright turn.
+
+Thumbnails (`thumb.ts`) reuse this code, so they match the preview.
+
+### Looks
+
+A `Look` (`src/shared/types.ts`) is stored per file path in the `looks` table, never in the file. `Library.checkLook`
+cleans anything a page sends. `spreadLook` copies the turn or the whole-model image to the other models in the same
+folder, and remembers the previous looks for `undoSpread`.
+
+### Interface (`src/renderer/ui`, `main.ts`)
+
+The UI is plain DOM built with `h()` from `ui/dom.ts`, which only ever sets text, never HTML. `grid.ts` only builds
+the cards on screen and works as a grid or a list, depending on the size slider. Settings persist through
+`remembered()` in localStorage. Colours and sizes are tokens at the top of `style.css`. Text contrast was measured to
+reach at least 4.5:1, and nothing is smaller than 12px.
+
+## Gotchas that cost time
+
+- **three's FBX loader** crashes on some real files. `electron.vite.config.ts` patches it at build time, for Unreal's
+  extra float curves and for Rokoko face captures (missing UV indexes, unnamed shapes). The build stops if three
+  changes the patched code.
+- **Kenney's text FBX** has a misplaced brace, and three parses text FBX by indentation. `fbxtext.ts` reindents by
+  counting braces.
+- **three renames nodes**: it strips dots and colons, so `hand.l` becomes `handl`. Use `jointName()`, which reads
+  `userData.originalName`.
+- **Skinned bounding boxes** are cached after the first measure. Call `computeBoundingBox()` after posing.
+- **OrbitControls** moves the camera on wheel events outside `tick()`. Its `change` event sets `dirty`, so still
+  models redraw.
+- **glTF texture rows** start at the top and other formats start at the bottom. `Paint` accounts for this.
+- **Mocap** often opens with one stray T-pose frame somewhere else. `Rig.moment()` skips the first 0.1 s when
+  measuring.
+- **Electron ESM entry files** must not `await app.whenReady()` at the top level. Electron only becomes ready after the
+  file has loaded, so this deadlocks (`scripts/icon.mjs` shows the pattern).
+
+## Not supported yet
+
+Unreal `.uasset` (about 3,800 of the user's files are saved by UE 5.6+), Unity `.mat` materials, playing AIFF, a 3D
+view for `.blend`, and playing motion-only animations on the user's own characters (needs retargeting).
