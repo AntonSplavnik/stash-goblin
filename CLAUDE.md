@@ -23,14 +23,16 @@ npm run smoke -- <folder> [<folder>…] # opens the real app on real folders wit
 npm run package                       # dist/Stash Goblin-darwin-arm64/Stash Goblin.app, ad-hoc signed
 npm run package -- dist/new           # build elsewhere if that copy is open
 npm run icon                          # build/logo.png → build/icon.icns
+npm run install-app                   # dist/new's build → /Applications, safely (scripts/install.sh)
 ```
 
-The user runs the installed copy in `/Applications/Stash Goblin.app`. After a change worth shipping: package, check
-that no `Stash Goblin.app/Contents/MacOS/Stash Goblin` process is running, `ditto` the new app to a temporary name in
-`/Applications` (one not ending in `.app`), move the old app out, `mv` the new one into place, then
-`codesign --verify --deep`. Copying straight onto the final name lets the Dock's Applications stack cache the
-half-copied bundle as a plain folder, so clicking it there shows "Contents" instead of launching. `killall Dock`
-clears that. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
+The user runs the installed copy in `/Applications/Stash Goblin.app`. After a change worth shipping:
+`npm run package -- dist/new`, then `npm run install-app`. The script refuses while the app is running, copies the
+build to `~/Library/Caches` (same volume, already named `.app`), moves the old copy to `dist/previous-install-…`,
+moves the new one in with a single rename, verifies the signature and points Launch Services at it. Never copy into
+`/Applications` directly, not even under a temporary name: the Dock's Applications stack notices a plain folder
+appear, caches it as one, and keeps that after the rename, so clicking the app shows "Contents". That happened twice.
+`killall Dock` clears it. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
 pushed to a private GitHub repo (`origin`, branch `main`). The user wants small, separate commits.
 
 ## Driving the app in tests

@@ -14,7 +14,8 @@
     "test": "node --test test/*.test.ts",
     "smoke": "electron-vite build && node scripts/smoke.mjs",
     "package": "electron-vite build && node scripts/package.mjs",
-    "icon": "electron scripts/icon.mjs"
+    "icon": "electron scripts/icon.mjs",
+    "install-app": "sh scripts/install.sh"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
