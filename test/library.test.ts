@@ -272,28 +272,35 @@ test('remembers how a model should look, and redraws its thumbnail', async (t) =
   assert.deepEqual([again.assets([soldier.id])[0].look, again.assets([soldier.id])[0].key], [null, soldier.key]);
 });
 
-test('copies a turn or an image to the rest of the folder, and takes it back', async (t) => {
+test('turns a whole folder a quarter turn further, copies an image to it, and takes it back', async (t) => {
   const { library, root } = await setup(t, ['Mesh/a.obj', 'Mesh/b.obj', 'Mesh/c.obj', 'Mesh/deeper/d.obj', 'Other/e.obj', 'camo.png', 'gear.png']);
   await library.addRoot(root);
   const id = (name: string) => library.assets(library.query({ ...ALL, text: name }).ids).find((a) => a.name === name)!.id;
   const look = (name: string) => library.get(id(name))!.look;
   const [camo, gear] = [join(root, 'camo.png'), join(root, 'gear.png')];
   library.setLook(id('a.obj'), { turn: 1, flip: false, paint: { '*': camo, 7: gear } });
-  library.setLook(id('b.obj'), { turn: 0, flip: false, paint: { 2: gear } });
+  library.setLook(id('b.obj'), { turn: 3, flip: false, paint: { 2: gear } });
 
-  assert.deepEqual(library.spreadLook(id('a.obj'), 'turn'), { folder: 'Mesh', others: 2, changed: 2 });
-  assert.deepEqual(look('b.obj'), { turn: 1, flip: false, paint: { 2: gear } });
+  // Every model in the folder turns, the one it was asked from too, and each keeps its own turn plus one.
+  assert.deepEqual(library.turnFolder(id('a.obj')), { folder: 'Mesh', others: 2, changed: 3 });
+  assert.deepEqual(look('a.obj'), { turn: 2, flip: false, paint: { '*': camo, 7: gear } });
+  assert.deepEqual(look('b.obj'), { turn: 0, flip: false, paint: { 2: gear } });
   assert.deepEqual(look('c.obj'), { turn: 1, flip: false, paint: {} });
   assert.deepEqual([look('d.obj'), look('e.obj')], [null, null]);
+  library.undoSpread();
+  assert.deepEqual([look('a.obj')!.turn, look('b.obj')!.turn, look('c.obj')], [1, 3, null]);
+  // Four clicks go all the way round.
+  for (let i = 0; i < 4; i++) library.turnFolder(id('c.obj'));
+  assert.deepEqual([look('a.obj')!.turn, look('b.obj')!.turn, look('c.obj')], [1, 3, null]);
 
-  assert.equal(library.spreadLook(id('a.obj'), 'paint').changed, 2);
+  assert.equal(library.spreadPaint(id('a.obj')).changed, 2);
   assert.deepEqual(look('b.obj')!.paint, { 2: gear, '*': camo });
   assert.deepEqual(look('c.obj')!.paint, { '*': camo });
-  assert.equal(library.spreadLook(id('a.obj'), 'paint').changed, 0);
+  assert.equal(library.spreadPaint(id('a.obj')).changed, 0);
 
   library.setLook(id('c.obj'), { turn: 0, flip: false, paint: {} });
-  library.spreadLook(id('a.obj'), 'turn');
+  library.turnFolder(id('a.obj'));
   library.undoSpread();
   assert.equal(look('c.obj'), null);
-  assert.deepEqual(look('b.obj'), { turn: 1, flip: false, paint: { 2: gear, '*': camo } });
+  assert.deepEqual(look('b.obj'), { turn: 3, flip: false, paint: { 2: gear, '*': camo } });
 });

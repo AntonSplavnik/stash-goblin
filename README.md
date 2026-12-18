@@ -29,8 +29,10 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
   characters and the file's own body. The character is sized to the animation, so its feet stay on the floor.
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - Models that came without textures can wear any image from your library: open Textures under the preview, click a part
-  and choose one. Stand upright turns models that were saved lying down. Both can be copied to every model in the same folder, with
-  Undo. The app remembers them per model and never changes the file.
+  and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
+- Stand upright turns a model that was saved lying down, 90° more with each click. Turn whole folder does the same to
+  every model in that folder at once, with Undo. Turns and images are kept in the app's own library, per file: the
+  model files themselves are never changed.
 - Moved or renamed library folders are followed, along with everything the app remembers about their files. If a
   folder can't be found, it's marked missing and its files are hidden until you locate it or remove it. Folders
   on an unplugged drive stay listed and come back when it's plugged in again.

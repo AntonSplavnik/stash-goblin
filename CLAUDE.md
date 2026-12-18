@@ -124,8 +124,9 @@ Thumbnails (`thumb.ts`) reuse this code, so they match the preview.
 ### Looks
 
 A `Look` (`src/shared/types.ts`) is stored per file path in the `looks` table, never in the file. `Library.checkLook`
-cleans anything a page sends. `spreadLook` copies the turn or the whole-model image to the other models in the same
-folder, and remembers the previous looks for `undoSpread`.
+cleans anything a page sends. `turnFolder` turns every model in a folder (the one asked from too) a quarter turn
+further, like Stand upright does for one. `spreadPaint` copies the whole-model image to the other models in the same
+folder. Both remember the previous looks for `undoSpread`.
 
 ### Interface (`src/renderer/ui`, `main.ts`)
 

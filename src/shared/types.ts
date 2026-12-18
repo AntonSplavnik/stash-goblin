@@ -17,7 +17,6 @@ export interface Look {
 }
 
 /** Which half of a look to copy to the rest of a folder. */
-export type LookPart = 'turn' | 'paint';
 
 export interface SpreadResult {
   folder: string;

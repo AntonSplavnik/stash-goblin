@@ -7,7 +7,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { extOf, KIND_BY_EXT, PICTURE_ONLY, TEXTURE_EXTS } from '../shared/formats.ts';
 import {
-  type Asset, type Category, type Folder, isPlain, type Kind, type Look, type LookPart, PLAIN_LOOK, type Query, type QueryResult, type Root,
+  type Asset, type Category, type Folder, isPlain, type Kind, type Look, PLAIN_LOOK, type Query, type QueryResult, type Root,
   type Sort, type SpreadResult, THUMB_READY,
 } from '../shared/types.ts';
 import { sniffModel } from './sniff.ts';
@@ -330,24 +330,36 @@ export class Library extends EventEmitter {
     if (row) this.writeLooks([[row, this.checkLook(wanted)]]);
   }
 
-  /** Gives every other model in the same folder the same turn, or the same image. */
-  spreadLook(id: number, part: LookPart): SpreadResult {
+  /** Turns every model in this one's folder, itself included, a quarter turn further, as Stand upright does for one. */
+  turnFolder(id: number): SpreadResult {
     const source = this.rows.get(id);
     if (!source) return { folder: '', others: 0, changed: 0 };
-    const folder = dirname(source.path);
+    return this.spread(source, this.folderModels(source, false), (look) => ({ ...look, turn: look.turn + 1 }));
+  }
+
+  /** Gives every other model in the same folder the image this one has on the whole model. */
+  spreadPaint(id: number): SpreadResult {
+    const source = this.rows.get(id);
+    if (!source) return { folder: '', others: 0, changed: 0 };
     const from = source.look ?? PLAIN_LOOK;
-    const others = [...this.rows.values()].filter(
-      (r) => r !== source && dirname(r.path) === folder && r.kind === 'model' && !PICTURE_ONLY.has(r.ext) && (part === 'turn' || r.mesh),
+    const others = this.folderModels(source, true).filter((r) => r !== source);
+    return this.spread(source, others, (look) => ({ ...look, flip: from.flip, paint: samePaint(from, look) }));
+  }
+
+  /** The models in the same folder as this one, itself included. Images only go on models with a mesh. */
+  private folderModels(source: Row, withMesh: boolean): Row[] {
+    const folder = dirname(source.path);
+    return [...this.rows.values()].filter(
+      (r) => dirname(r.path) === folder && r.kind === 'model' && !PICTURE_ONLY.has(r.ext) && (!withMesh || r.mesh),
     );
-    const before = others.map((r): [Row, Look | null] => [r, r.look]);
-    const changed = this.writeLooks(
-      others.map((r) => {
-        const look = r.look ?? PLAIN_LOOK;
-        return [r, this.checkLook(part === 'turn' ? { ...look, turn: from.turn } : { ...look, flip: from.flip, paint: samePaint(from, look) })];
-      }),
-    );
+  }
+
+  /** Changes the look of these models, and remembers how they were so the change can be undone. */
+  private spread(source: Row, rows: Row[], change: (look: Look) => Look): SpreadResult {
+    const before = rows.map((r): [Row, Look | null] => [r, r.look]);
+    const changed = this.writeLooks(rows.map((r) => [r, this.checkLook(change(r.look ?? PLAIN_LOOK))]));
     this.beforeSpread = before.filter(([r]) => changed.has(r.id)).map(([r, look]) => [r.id, look]);
-    return { folder: basename(folder), others: others.length, changed: changed.size };
+    return { folder: basename(dirname(source.path)), others: rows.filter((r) => r !== source).length, changed: changed.size };
   }
 
   /** Puts back how the models looked before the last spread. */

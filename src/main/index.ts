@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, nativeImage, session, shell } from 'electron';
-import type { Look, LookPart, Query, Relocated, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Look, Query, Relocated, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
@@ -116,7 +116,8 @@ function handle(): void {
   on('want-thumbs', (ids: number[], from: 'panel' | 'grid') => thumbs.want(ids, from === 'panel' ? 'panel' : 'grid'));
   on('nearby-textures', (id: number, text: string) => library.nearbyTextures(id, String(text), 60));
   on('set-look', (id: number, look: Look) => library.setLook(id, look));
-  on('spread-look', (id: number, part: LookPart) => library.spreadLook(id, part === 'paint' ? 'paint' : 'turn'));
+  on('turn-folder', (id: number) => library.turnFolder(id));
+  on('spread-paint', (id: number) => library.spreadPaint(id));
   on('undo-spread', () => library.undoSpread());
   on('rescan', () => {
     library.scanAll().catch((e) => console.error('Scan failed', e));
