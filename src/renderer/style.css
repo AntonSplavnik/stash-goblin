@@ -1,63 +1,75 @@
 /* ---- Colours. This whole block comes from design/palette-picker.html: pick there, paste the result here. ---- */
-/* Palette: Today’s colours, greys: Graphite. Colours: #a5cf63 #7fc8e8 #d79ae0 #e6b450.
-   Made with design/palette-picker.html */
+/* Palette: light Wada no. 209: Yellow Orange, Salvia Blue, Ivory Buff; dark Wada no. 238: Warm Gray, Cotinga Purple, Ochraceous Salmon, greys neutral.
+   Light roles: accent Yellow Orange, second Salvia Blue, base Ivory Buff. Dark roles: accent Ochraceous Salmon, second Warm Gray, base Cotinga Purple.
+   Made with design/palette-picker.html, from the universal style picker. */
 :root {
   color-scheme: dark;
-  --ground: #131313;
-  --panel: #191919;
-  --raised: #252525;
-  --line: #2e2e2e;
-  --track: #4d4d4d;
-  --text: #ebebeb;
-  --soft: #bebebe;
-  --faint: #929292;
+  --ground: #0f0f0f;
+  --panel: #151515;
+  --nav: #151514;
+  --raised: #1f1f1f;
+  --line: #3a3a3a;
+  --track: #606060;
+  --hover: #282828;
+  --text: #f5f5f5;
+  --soft: #c4c4c4;
+  --faint: #a4a4a4;
   --screen-1: #282828;
-  --screen-2: #161616;
-  --floor-major: #5b5b5b;
-  --floor-minor: #333333;
-  --accent: #a5cf63;
-  --accent-on: #192307;
-  --accent-ground: #2a351b;
-  --accent-ink: #a5cf63;
-  --accent-mark: #a5cf63;
-  --model: #a5cf63;
-  --animation: #7fc8e8;
-  --texture: #db9ee4;
-  --audio: #e6b450;
-  --warning: #f6ab6b;
+  --screen-2: #0f0f0f;
+  --floor-major: #606060;
+  --floor-minor: #3a3a3a;
+  --accent: #e7ae7f;
+  --accent-on: #2b1401;
+  --accent-ground: #372414;
+  --accent-ink: #ebad79;
+  --accent-mark: #99683f;
+  --select: #282928;
+  --select-ink: #b0b2af;
+  --select-line: #707270;
+  --model: #a0c679;
+  --animation: #8eb8fe;
+  --texture: #df9ed9;
+  --audio: #e6aa67;
+  --warning: #dec358;
 }
 @media all {
   :root[data-theme='light'] {
     color-scheme: light;
-    --ground: #fcfcfc;
-    --panel: #f4f4f4;
-    --raised: #e8e8e8;
-    --line: #dcdcdc;
-    --track: #bebebe;
+    --ground: #fdfdfd;
+    --panel: #f9f9f9;
+    --nav: #f3f7fe;
+    --raised: #f2f2f2;
+    --line: #d7d7d7;
+    --track: #b3b3b3;
+    --hover: #eaeaea;
     --text: #1f1f1f;
-    --soft: #4a4a4a;
-    --faint: #666666;
-    --screen-1: #fafafa;
-    --screen-2: #e6e6e6;
-    --floor-major: #a4a4a4;
-    --floor-minor: #d1d1d1;
-    --accent: #a5cf63;
-    --accent-on: #192307;
-    --accent-ground: #e1f0d0;
-    --accent-ink: #4f7002;
-    --accent-mark: #6a9305;
-    --model: #4f7002;
-    --animation: #067092;
-    --texture: #93499e;
-    --audio: #876203;
-    --warning: #a94e00;
+    --soft: #484848;
+    --faint: #636363;
+    --screen-1: #fdfdfd;
+    --screen-2: #e2e2e2;
+    --floor-major: #b3b3b3;
+    --floor-minor: #d7d7d7;
+    --accent: #ff9904;
+    --accent-on: #2a1500;
+    --accent-ground: #ffe6d0;
+    --accent-ink: #8e5302;
+    --accent-mark: #c17305;
+    --select: #e1ecfd;
+    --select-ink: #456491;
+    --select-line: #6d87ab;
+    --model: #4c701a;
+    --animation: #3862a7;
+    --texture: #884783;
+    --audio: #8a5601;
+    --warning: #7c6702;
   }
 }
 /*
-  What the colours are for. Text contrast is checked by the picker: --text, --soft and --faint reach 4.5:1 on
-  --ground, --panel and --raised. --accent is a fill with --accent-on text on it. --accent-ink is accent-coloured
-  text. --accent-mark is for thin marks: focus rings, switches, pressed icons (3:1). --model, --animation, --texture
-  and --audio are readable kind colours.
+  What the colours are for (the picker checks their contrast). Greys: --ground, --panel, --raised, --hover; --nav is
+  the sidebar. --text, --soft and --faint reach 4.5:1 on all of them. Actions only: --accent is a fill with
+  --accent-on text on it, --accent-ink is accent-coloured text, --accent-mark is for thin marks (focus rings,
+  switches, 3:1). Everything selected or pressed: --select behind it, --select-line as its outline (3:1),
+  --select-ink for its icon. --model, --animation, --texture and --audio are steady kind colours, not the palette's.
 */
 
 /* ---- Everything that isn't colour ---- */
@@ -65,7 +77,6 @@
   --sidebar: clamp(188px, 16vw, 236px);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --radius: 7px;
-  --hover: color-mix(in srgb, var(--text) 7%, transparent);
   --shadow: rgb(0 0 0 / 0.38);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif;
@@ -105,7 +116,7 @@ button { border: 0; background: none; padding: 0; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--faint); }
 
 /* ---- Sidebar, drawn like a source list: rows with a rounded fill for the one you're in ---- */
-#sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#sidebar { background: var(--nav); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .titlebar { height: 52px; flex: none; -webkit-app-region: drag; }
 #sidebar nav { display: flex; flex-direction: column; gap: 1px; padding: 0 10px; }
 .row {
@@ -122,7 +133,7 @@ button { border: 0; background: none; padding: 0; }
 }
 .row .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
 .row:hover { background: var(--hover); }
-.row[aria-pressed='true'], .row[aria-selected='true'] { background: var(--accent-ground); }
+.row[aria-pressed='true'], .row[aria-selected='true'] { background: var(--select); }
 .row[aria-pressed='true'] .label, .row[aria-selected='true'] .label { font-weight: 500; }
 .row[aria-pressed='true'] .count, .row[aria-selected='true'] .count { color: var(--soft); }
 nav .row[data-kind='model'] .icon { color: var(--model); }
@@ -178,7 +189,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .total { flex: none; margin-left: auto; line-height: 24px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chip { display: inline-flex; gap: 6px; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--soft); font-size: 12px; box-shadow: inset 0 0 0 1px var(--line); }
 .chip:hover { background: var(--hover); color: var(--text); }
-.chip[aria-pressed='true'] { background: var(--accent-ground); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-mark); }
+.chip[aria-pressed='true'] { background: var(--select); color: var(--text); box-shadow: inset 0 0 0 1px var(--select-line); }
 .chip[aria-pressed='true'] .count { color: var(--soft); }
 .chip .ext { text-transform: uppercase; font-weight: 600; letter-spacing: 0.02em; color: var(--text); }
 .chip.scope { color: var(--text); max-width: 100%; background: var(--raised); box-shadow: none; }
@@ -199,7 +210,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .shot img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
 /* Sound pictures are only a shape, painted in the sound colour of the current look */
 .wave { width: 100%; height: 100%; background: var(--audio); mask: var(--picture) center / contain no-repeat; }
-.card[aria-selected='true'] .shot { background: var(--accent-ground); box-shadow: inset 0 0 0 2px var(--accent-mark); }
+.card[aria-selected='true'] .shot { background: var(--select); box-shadow: inset 0 0 0 2px var(--select-line); }
 .placeholder { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--faint); font-size: 12px; text-align: center; }
 .placeholder .icon { width: 26px; height: 26px; }
 .placeholder.waiting { opacity: 0.45; }
@@ -234,10 +245,10 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .list .card { display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 6px; }
 .list .card.odd { background: color-mix(in srgb, var(--panel) 70%, transparent); }
 .list .card:hover { background: var(--raised); }
-.list .card[aria-selected='true'] { background: var(--accent-ground); }
+.list .card[aria-selected='true'] { background: var(--select); }
 .list .card[aria-selected='true'] .meta { color: var(--soft); }
 .list .shot, .list .card:hover .shot, .list .card[aria-selected='true'] .shot { flex: none; width: 28px; height: 28px; border-radius: 5px; background: none; box-shadow: none; }
-.list:focus .card[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
+.list:focus .card[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--select-line); }
 .list .shot img { padding: 0; }
 .list .placeholder { font-size: 0; gap: 0; }
 .list .placeholder .icon { width: 18px; height: 18px; }
@@ -291,7 +302,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 /* Small square buttons that only show an icon. Pressed ones are filled, so on and off differ by more than colour. */
 .tool { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--radius); color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tool:hover { background: var(--hover); color: var(--text); }
-.tool[aria-pressed='true'] { background: var(--accent-ground); color: var(--accent-mark); }
+.tool[aria-pressed='true'] { background: var(--select); color: var(--select-ink); }
 .menu { position: relative; }
 .menu select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
 .menu:focus-within { outline: 2px solid var(--accent-mark); outline-offset: -1px; }
@@ -302,15 +313,15 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .choice button { height: 24px; padding: 0 9px; border-radius: 6px; color: var(--soft); }
 .choice .tool { min-width: 26px; padding: 0 5px; }
 .choice button:hover { background: var(--hover); color: var(--text); }
-.choice button[aria-pressed='true'] { background: var(--accent-ground); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-mark); }
-.choice .tool[aria-pressed='true'] { color: var(--accent-mark); }
+.choice button[aria-pressed='true'] { background: var(--select); color: var(--text); box-shadow: inset 0 0 0 1px var(--select-line); }
+.choice .tool[aria-pressed='true'] { color: var(--select-ink); }
 
 /* View controls float over the top right of the preview, as in 3D viewers */
 .screen > .tools { position: absolute; top: 10px; right: 10px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: calc(100% - 20px); padding: 3px; border-radius: 10px;
   background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--line), 0 6px 20px var(--shadow); }
 .screen > .tools:empty { display: none; }
 .screen > .tools .choice { background: none; padding: 0; }
-.screen > .tools [aria-pressed='true'], .screen > .tools [aria-pressed='true']:hover { background: var(--accent-ground); box-shadow: none; }
+.screen > .tools [aria-pressed='true'], .screen > .tools [aria-pressed='true']:hover { background: var(--select); box-shadow: none; }
 .zoom { min-width: 40px; padding: 0 4px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* Playback, docked under the preview */
@@ -334,8 +345,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .button, .toggle { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 10px; border-radius: var(--radius); background: var(--raised); color: var(--text); }
 .button .icon { width: 14px; height: 14px; color: var(--soft); }
 .button:hover, .toggle:hover { background: var(--line); }
-.button[aria-pressed='true'], .toggle[aria-pressed='true'] { background: var(--accent-ground); box-shadow: inset 0 0 0 1px var(--accent-mark); }
-.button[aria-pressed='true'] .icon { color: var(--accent-mark); }
+.button[aria-pressed='true'], .toggle[aria-pressed='true'] { background: var(--select); box-shadow: inset 0 0 0 1px var(--select-line); }
+.button[aria-pressed='true'] .icon { color: var(--select-ink); }
 .switch { position: relative; flex: none; width: 32px; height: 18px; border-radius: 9px; background: var(--track); }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
 .switch[aria-checked='true'] { background: var(--accent-mark); }
@@ -360,7 +371,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .swatch .shot { width: 100%; aspect-ratio: 1; background: var(--ground); }
 .swatch:hover .shot { background: var(--raised); }
 .swatch .label { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--soft); }
-.swatch[aria-pressed='true'] .shot { box-shadow: inset 0 0 0 2px var(--accent-mark); background: var(--accent-ground); }
+.swatch[aria-pressed='true'] .shot { box-shadow: inset 0 0 0 2px var(--select-line); background: var(--select); }
 .swatch[aria-pressed='true'] .label { color: var(--text); }
 
 /* ---- Tips, problems and help ---- */

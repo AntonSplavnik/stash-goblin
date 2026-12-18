@@ -164,12 +164,11 @@ How the roles map. A bigger combination reaches further, so 2, 3 and 4 colours l
   engine's `--cat-1..4`, not the palette's colours, so file types never look like actions. `--warning` stays clear of
   the accent.
 
-**Not applied yet (as of 2026-12-18).** `style.css` still has the first generated block ("Today's colours", the
-old names without `--select*` and with `--hover` defined in the non-colour block), and selection still uses
-`--accent-ground` everywhere. To apply a chosen pair: paste the new block, delete `--hover` from the second `:root`
-block, give `#sidebar` the `--nav` background, and point the selected states listed above at `--select` and `--select-line` instead of the accent tokens
-(sidebar `.row`, `.chip[aria-pressed]`, `.choice`, `.tool[aria-pressed]`, `.button[aria-pressed]`, the selected
-`.card .shot` and `.list .card`). Then check both themes with the smoke test and screenshots.
+**Applied (2026-12-18): light No. 209, dark No. 238, neutral greys.** To change them, pick a new pair in the picker
+and replace the block with "Copy for style.css". The rest of `style.css` already uses `--nav`, `--select*` and the
+accent tokens in their roles, so nothing else changes. Canvas colours follow the same roles: the selected part's
+outline is `select-line`, and the wireframe is `soft` (the accent is only for actions). Check both themes after a
+change: `npm run build`, then screenshot with the app in each appearance.
 
 The main process owns the setting (`settings.json` in the data folder, View, Appearance, and the sidebar menu). It
 sets `nativeTheme.themeSource` for native menus, but Electron 45 doesn't pass a forced choice on to the page's

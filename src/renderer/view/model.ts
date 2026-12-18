@@ -334,7 +334,7 @@ export class ModelView implements View {
     this.outline?.dispose();
     this.outline = null;
     const mesh = part === '*' ? undefined : this.paint?.parts[Number(part)];
-    if (mesh) this.stage.scene.add((this.outline = new BoxHelper(mesh, themeColor('accent-mark'))));
+    if (mesh) this.stage.scene.add((this.outline = new BoxHelper(mesh, themeColor('select-line'))));
     this.dirty = true;
   }
 
@@ -518,7 +518,7 @@ export class ModelView implements View {
   private shade(): void {
     this.restore();
     if (this.shading !== 'Textured') {
-      this.wire.color.set(themeColor('accent-ink'));
+      this.wire.color.set(themeColor('soft'));
       const replacement = this.shading === 'Clay' ? this.clay : this.wire;
       for (const root of [this.rig?.model.root, this.rig?.character?.root]) {
         root?.traverse((o: Object3D) => {
