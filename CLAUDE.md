@@ -26,8 +26,11 @@ npm run icon                          # build/logo.png → build/icon.icns
 ```
 
 The user runs the installed copy in `/Applications/Stash Goblin.app`. After a change worth shipping: package, check
-that no `Stash Goblin.app/Contents/MacOS/Stash Goblin` process is running, then replace it with `ditto` and
-`codesign --verify --deep`. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
+that no `Stash Goblin.app/Contents/MacOS/Stash Goblin` process is running, `ditto` the new app to a temporary name in
+`/Applications` (one not ending in `.app`), move the old app out, `mv` the new one into place, then
+`codesign --verify --deep`. Copying straight onto the final name lets the Dock's Applications stack cache the
+half-copied bundle as a plain folder, so clicking it there shows "Contents" instead of launching. `killall Dock`
+clears that. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
 pushed to a private GitHub repo (`origin`, branch `main`). The user wants small, separate commits.
 
 ## Driving the app in tests
