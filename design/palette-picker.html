@@ -9,7 +9,8 @@
   style.css" gives the first block of src/renderer/style.css, with the universal tokens mapped onto the app's names.
 
   Roles follow 60-30-10. The base colour tints the greys (ground, panel, raised...). The second colour marks
-  navigation and pressed toggles (--select). The accent marks the current file, actions, focus and progress.
+  everything selected or pressed: sidebar, chips, toggles and the selected file (--select, --select-line). The
+  accent is only for actions: buttons, switches, focus, progress and links. File types use steady category colours.
 -->
 <style>
   :root { color-scheme: dark; font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; background: #101112; color: #e8e9e6; }
@@ -91,7 +92,7 @@
   .m-card .shot svg { width: 58%; height: 58%; stroke-width: 1.1; color: var(--soft); }
   .m-card[data-k=audio] .shot svg { color: var(--audio); stroke-width: 1.6; }
   .m-card[data-k=texture] .shot svg { color: var(--texture); }
-  .m-card.on .shot { background: var(--accent-ground); box-shadow: inset 0 0 0 2px var(--accent-mark); }
+  .m-card.on .shot { background: var(--select); box-shadow: inset 0 0 0 2px var(--select-line); }
   .m-card .nm { margin: 5px 2px 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m-card .meta { display: flex; justify-content: space-between; margin: 0 2px; font-size: 12px; color: var(--faint); }
   .m-card .ext { font-weight: 600; text-transform: uppercase; }
@@ -253,10 +254,11 @@
       'screen-1': dark ? t['grey-4'] : t['grey-1'], 'screen-2': dark ? t['grey-1'] : t['grey-5'],
       'floor-major': t['grey-8'], 'floor-minor': t['grey-6'],
       accent: t.accent, 'accent-on': t['on-accent'], 'accent-ground': t['accent-soft'], 'accent-ink': t['accent-text'], 'accent-mark': t['accent-line'],
-      select: t['second-soft'], 'select-ink': t['second-text'],
-      // Kinds take the palette's colours in role order; with fewer than four, some share.
-      model: c(1), animation: c(2), texture: c(count >= 3 ? 3 : 1), audio: c(count >= 4 ? 4 : 2),
-      warning: P.readable(dark ? 0.8 : 0.55, 0.14, 55, surfaces, 4.5, !dark),
+      select: t['second-soft'], 'select-ink': t['second-text'], 'select-line': t['second-line'],
+      // File types keep steady category colours (green, blue, purple, amber), harmonized toward the accent, so they
+      // never look like actions.
+      model: t['cat-1'], animation: t['cat-2'], texture: t['cat-3'], audio: t['cat-4'],
+      warning: t.warning,
     };
   }
 
@@ -345,6 +347,7 @@
         check(t, 'Focus ring, switch', 'accent-mark', 'panel', 3),
         check(t, 'Text on a selected row', 'text', 'select', 4.5),
         check(t, 'Pressed icon', 'select-ink', 'select', 3),
+        check(t, 'Selected outline', 'select-line', 'ground', 3),
         check(t, 'Models label', 'model', 'ground', 4.5),
         check(t, 'Animations label', 'animation', 'ground', 4.5),
         check(t, 'Textures label', 'texture', 'ground', 4.5),
