@@ -24,12 +24,12 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 - Motion-only files play on a default character, shaped to fit the skeleton in the file. Switch between Mannequin,
   Bones and both under the preview, in Show as. Blue is the character's left, orange is the right. Skeletons that
   aren't a person with two arms and two legs show as bones.
-- Animations can play on your own characters. Open a rigged character and press Use for animations. From then on
+- Animations can play on your own characters. Open a rigged character and turn on Use for animations. From then on
   every animation of a person plays on it, whatever its skeleton is called, and Show as switches between your
   characters and the file's own body. The character is sized to the animation, so its feet stay on the floor.
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
-- Models that came without textures can wear any image from your library: open Textures under the preview, click a part
-  and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
+- Models that came without textures can wear any image from your library: press Choose images under the preview, click
+  a part and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
 - Stand upright turns a model that was saved lying down, 90° more with each click. Turn whole folder does the same to
   every model in that folder at once, with Undo. Turns and images are kept in the app's own library, per file: the
   model files themselves are never changed.
@@ -52,10 +52,15 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a
 sound, and plus and minus zoom.
 
-The slider next to the search box sets the thumbnail size. All the way left shows a list with full names.
+The buttons next to the search box sort the files and switch between the grid and a list with full names. The
+slider sets the thumbnail size. The row under them narrows the files to some formats, and says how many match.
 
-Drag a file into Finder, Blender or Unity to use it there. The links under the preview show it in Finder, open it in
-its default app or copy its path.
+The preview works like other 3D viewers. The buttons over its top right corner change how it's shown (textured,
+clay or wireframe, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,
+In place and Stand upright, then what's in the file.
+
+Drag a file into Finder, Blender or Unity to use it there. The buttons at the top of the preview open it in its
+default app, show it in Finder or copy its path.
 
 ## How it's built
 

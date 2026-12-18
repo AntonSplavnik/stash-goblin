@@ -131,9 +131,15 @@ folder. Both remember the previous looks for `undoSpread`.
 ### Interface (`src/renderer/ui`, `main.ts`)
 
 The UI is plain DOM built with `h()` from `ui/dom.ts`, which only ever sets text, never HTML. `grid.ts` only builds
-the cards on screen and works as a grid or a list, depending on the size slider. Settings persist through
+the cards on screen and works as a grid or a list (`setList`). Settings persist through
 `remembered()` in localStorage. Colours and sizes are tokens at the top of `style.css`. Text contrast was measured to
 reach at least 4.5:1, and nothing is smaller than 12px.
+
+The preview panel follows 3D viewers such as Sketchfab and Fab: each `View` puts icon buttons for how it's shown in
+`tools`, which float over the top right of the preview; playback in `transport`, docked under it; and settings in
+`options`, one labelled line each, made with `option()`. The viewer adds a grid of details from `Shown.details`, and
+the file actions sit in its header. Use `tool`/`toolToggle` for icon buttons (their name is the tooltip and the
+accessible name), `onOff` for switches and `choice` for segmented controls.
 
 ## Gotchas that cost time
 
