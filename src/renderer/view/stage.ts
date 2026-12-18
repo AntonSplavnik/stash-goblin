@@ -3,6 +3,7 @@ import {
   PMREMGenerator, Scene, ShadowMaterial, Vector3, type WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { themeColor } from '../ui/dom.ts';
 
 const VIEW = new Vector3(0.62, 0.38, 1).normalize();
 
@@ -14,6 +15,7 @@ export class Stage {
   readonly target = new Vector3();
   private floor = new Group();
   private grid: GridHelper | null = null;
+  private radius = 1;
   private shadow: Mesh;
   private sun = new DirectionalLight(0xffffff, 1.7);
 
@@ -84,7 +86,13 @@ export class Stage {
     return Math.max(distance, size.length() * 0.3, 1e-4);
   }
 
+  /** Draws the floor again in the colours of the current look, light or dark. */
+  restyle(): void {
+    this.drawGrid(this.radius);
+  }
+
   private drawGrid(radius: number): void {
+    this.radius = radius;
     const visible = this.grid?.visible ?? true;
     if (this.grid) {
       this.grid.geometry.dispose();
@@ -92,7 +100,7 @@ export class Stage {
     }
     const cell = 10 ** Math.floor(Math.log10(radius * 1.2));
     const cells = Math.ceil((radius * 5) / cell) * 2;
-    this.grid = new GridHelper(cell * cells, cells, 0x5d645a, 0x343934);
+    this.grid = new GridHelper(cell * cells, cells, themeColor('floor-major', '#5b5b5b'), themeColor('floor-minor', '#333333'));
     this.grid.visible = visible;
     this.floor.add(this.grid);
   }

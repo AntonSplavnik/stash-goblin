@@ -43,6 +43,9 @@ const ICONS = {
   spin: '<path d="M12 3.500v9"/><path d="M8.500 9.700C5.200 10.300 3 11.600 3 13c0 2.200 4 4 9 4 .9 0 1.800-.100 2.600-.200"/><path d="M15.500 9.700c3.300.600 5.500 1.900 5.500 3.300 0 1-.800 1.900-2.200 2.600"/><path d="m12.500 14.700 2.300 2.100-2 2.300"/>',
   turn: '<path d="M20 12a8 8 0 1 1-2.400-5.700L20 8.500"/><path d="M20 4v4.500h-4.500"/>',
   copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 5.500V5a1.500 1.500 0 0 0-1.500-1.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M2.500 12h2M19.500 12h2M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>',
+  moon: '<path d="M19.500 14.500A7.500 7.500 0 0 1 9.500 4.500a7.500 7.500 0 1 0 10 10z"/>',
+  appearance: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/>',
   tile: '<rect x="3.500" y="3.500" width="17" height="17" rx="2"/><path d="M12 3.500v17M3.500 12h17"/>',
 } as const;
 
@@ -116,6 +119,24 @@ export function choice<T extends string>(name: string, options: readonly T[], ch
     group.append(button);
   }
   return group;
+}
+
+/** A colour from the stylesheet, for drawing on a canvas or in 3D. Pages without the stylesheet get the fallback. */
+export function themeColor(name: string, fallback = '#888888'): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim() || fallback;
+}
+
+const themeWatchers: (() => void)[] = [];
+
+/** Runs when the app switches between light and dark. */
+export const onTheme = (run: () => void) => themeWatchers.push(run);
+
+/** Draws the page light or dark: style.css keys its colours to data-theme. */
+export function setTheme(dark: boolean): void {
+  const theme = dark ? 'dark' : 'light';
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
+  for (const run of themeWatchers) run();
 }
 
 export function fileSize(bytes: number): string {

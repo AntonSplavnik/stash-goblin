@@ -1,6 +1,6 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
 import type {
-  Asset, Folder, Look, Query, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
+  Appearance, Asset, Folder, Look, Query, Theme, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
 } from '../shared/types.ts';
 
 const listen = <T>(channel: string) => (run: (data: T) => void): void => {
@@ -29,6 +29,11 @@ const api = {
   open: (id: number): Promise<void> => ipcRenderer.invoke('open', id),
   copyPath: (id: number): Promise<void> => ipcRenderer.invoke('copy-path', id),
   reveal: (id: number): Promise<void> => ipcRenderer.invoke('reveal', id),
+  /** Whether the window opened dark, known before the page first draws. */
+  startsDark: process.argv.includes('--stash-dark=true'),
+  theme: (): Promise<Theme> => ipcRenderer.invoke('theme'),
+  setAppearance: (appearance: Appearance): Promise<void> => ipcRenderer.invoke('set-appearance', appearance),
+  onTheme: listen<Theme>('theme'),
   onChanged: listen<void>('changed'),
   onThumb: listen<ThumbUpdate>('thumb'),
   onRelocated: listen<Relocated>('relocated'),

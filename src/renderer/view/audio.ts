@@ -1,6 +1,6 @@
 import { assetUrl } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { h, onOff, option, remembered, toolToggle } from '../ui/dom.ts';
+import { h, onOff, onTheme, option, remembered, themeColor, toolToggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
 import { clock, drawWaveform, readWaveform, type Waveform } from './sound.ts';
 import type { Shown, View } from './view.ts';
@@ -28,8 +28,16 @@ export class SoundView implements View {
   private url = '';
   private loading: AbortController | null = null;
   private dirty = true;
+  /** The waveform's colours, played and still to play. */
+  private colors = { done: '', ahead: '' };
 
   constructor() {
+    const restyle = () => {
+      this.colors = { done: themeColor('audio'), ahead: themeColor('track') };
+      this.dirty = true;
+    };
+    restyle();
+    onTheme(restyle);
     const { audio, player, canvas } = this;
     this.transport = player.element;
     audio.preload = 'auto';
@@ -114,7 +122,7 @@ export class SoundView implements View {
     const done = this.duration ? audio.currentTime / this.duration : 0;
     const height = Math.min(canvas.height * 0.5, 300 * devicePixelRatio);
     drawWaveform(ctx, wave.peaks, { x: 0, y: (canvas.height - height) / 2, width: canvas.width, height }, (at) =>
-      at <= done ? '#e6b450' : '#5b5747',
+      at <= done ? this.colors.done : this.colors.ahead,
     );
   }
 

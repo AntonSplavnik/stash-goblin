@@ -1,4 +1,4 @@
-import type { Category, Folder, QueryResult, Root } from '../../shared/types.ts';
+import { type Appearance, type Category, type Folder, type QueryResult, type Root } from '../../shared/types.ts';
 import { h, icon, type IconName, inside, number } from './dom.ts';
 import { helpButton } from './tips.ts';
 import { toast } from './toast.ts';
@@ -35,7 +35,8 @@ export class Sidebar {
     add.onclick = () => void window.stash.addRoots();
     const rescan = h('button', { class: 'small', title: 'Check all folders for changes', aria: { label: 'Check all folders for changes' } }, icon('refresh'));
     rescan.onclick = () => void window.stash.rescan();
-    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan), this.tree, h('div', { class: 'bottom' }, add, helpButton()));
+    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan), this.tree,
+      h('div', { class: 'bottom' }, add, appearanceMenu(), helpButton()));
   }
 
   setCategory(category: Category): void {
@@ -137,4 +138,23 @@ export class Sidebar {
     const nested = await Promise.all(children.map((child) => this.branch(child, depth + 1)));
     return [row, ...nested.flat()];
   }
+}
+
+const LOOKS: [Appearance, string, IconName][] = [['system', 'Same as macOS', 'appearance'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']];
+
+/** Light, dark or as macOS is set, also under View, Appearance in the menu bar. A native menu behind an icon. */
+function appearanceMenu(): HTMLElement {
+  const select = h('select', { aria: { label: 'Appearance' } });
+  for (const [value, label] of LOOKS) select.append(h('option', { value }, label));
+  const button = h('label', { class: 'small menu' }, select);
+  const show = (appearance: Appearance) => {
+    const [, label, name] = LOOKS.find(([value]) => value === appearance) ?? LOOKS[0];
+    select.value = appearance;
+    button.title = `Appearance: ${label}`;
+    button.replaceChildren(icon(name), select);
+  };
+  select.onchange = () => void window.stash.setAppearance(select.value as Appearance);
+  window.stash.theme().then(({ appearance }) => show(appearance));
+  window.stash.onTheme(({ appearance }) => show(appearance));
+  return button;
 }

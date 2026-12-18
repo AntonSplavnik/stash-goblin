@@ -1,10 +1,16 @@
 import type { Category, Query, QueryResult, Root, Sort } from '../shared/types.ts';
-import { choice, h, icon, inside, number, plural, remembered, tidyPath } from './ui/dom.ts';
+import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
 import { toast } from './ui/toast.ts';
 import { Viewer } from './ui/viewer.ts';
+
+// First, so nothing is drawn in the wrong colours.
+setTheme(window.stash.startsDark);
+// That was right when the window opened. After a reload it may not be any more.
+window.stash.theme().then(({ dark }) => setTheme(dark));
+window.stash.onTheme(({ dark }) => setTheme(dark));
 
 const SORTS: [Sort, string][] = [['folder', 'By folder'], ['name', 'By name'], ['newest', 'Newest first'], ['largest', 'Largest first']];
 const SEARCH_DELAY_MS = 120;
@@ -32,7 +38,35 @@ const search = h('input', { type: 'search', placeholder: 'Search names and folde
 const sort = h('select', { aria: { label: 'Sort' } });
 for (const [value, label] of SORTS) sort.append(h('option', { value, selected: value === query.sort }, label));
 const sortButton = h('label', { class: 'tool menu' }, icon('sort'), sort);
-const showSort = () => (sortButton.title = `Sort: ${SORTS.find(([value]) => value === sort.value)![1]}`);
+// In the list, the column names sort too, as in Finder. Each sorts one way only, like the menu.
+const COLUMNS: [label: string, className: string, sort?: Sort, order?: 'ascending' | 'descending'][] = [
+  ['Folder', 'folder', 'folder', 'ascending'], ['Format', 'ext'], ['Info', 'info'], ['Size', 'bytes', 'largest', 'descending'],
+];
+const column = ([label, className, by, order]: (typeof COLUMNS)[number]) => {
+  if (!by) return h('span', { class: className }, label);
+  const button = h('button', { title: `Sort by ${label.toLowerCase()}` }, label, icon('chevron'));
+  button.dataset.sort = by;
+  button.dataset.order = order;
+  button.onclick = () => setSort(by);
+  return h('span', { class: className }, button);
+};
+const nameColumn = column(['Name', 'name', 'name', 'ascending']);
+nameColumn.className = 'name-column';
+const columns = h('div', { class: 'columns', role: 'group', aria: { label: 'Columns' } },
+  nameColumn, h('span', { class: 'meta' }, ...COLUMNS.map(column)));
+function showSort(): void {
+  sortButton.title = `Sort: ${SORTS.find(([value]) => value === sort.value)![1]}`;
+  for (const button of columns.querySelectorAll<HTMLElement>('button')) {
+    if (button.dataset.sort === sort.value) button.setAttribute('aria-sort', button.dataset.order!);
+    else button.removeAttribute('aria-sort');
+  }
+}
+function setSort(by: Sort): void {
+  sort.value = by;
+  sortSetting.set(by);
+  showSort();
+  update({ sort: by });
+}
 showSort();
 const size = h('input', {
   type: 'range', min: String(SMALLEST_CARD), max: String(LARGEST_CARD), value: String(cardSize.get()),
@@ -50,7 +84,7 @@ const blank = h('div', { class: 'blank' });
 browser.append(
   h('div', { class: 'toolbar' }, h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
   h('div', { class: 'filters' }, chips, total),
-  h('div', { class: 'results' }, grid.element, blank),
+  h('div', { class: 'results' }, columns, grid.element, blank),
 );
 
 let typing: ReturnType<typeof setTimeout> | undefined;
@@ -68,11 +102,7 @@ search.onkeydown = (e) => {
     update({ text: '' });
   }
 };
-sort.onchange = () => {
-  sortSetting.set(sort.value as Sort);
-  showSort();
-  update({ sort: sort.value as Sort });
-};
+sort.onchange = () => setSort(sort.value as Sort);
 size.oninput = () => {
   cardSize.set(Number(size.value));
   grid.setCellWidth(Number(size.value));

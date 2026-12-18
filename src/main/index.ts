@@ -1,9 +1,9 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, nativeImage, session, shell } from 'electron';
-import type { Look, Query, Relocated, ThumbResult, ThumbUpdate } from '../shared/types.ts';
-import { THUMB_READY } from '../shared/types.ts';
+import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, session, shell } from 'electron';
+import type { Appearance, Look, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import { APPEARANCES, THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
 import { Thumbnailer } from './thumbs.ts';
@@ -45,9 +45,66 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => thumbs?.close());
 app.on('will-quit', () => library?.close());
 
+/** The window's own colour, shown before the page has drawn. Matches --ground in style.css. */
+const ground = () => (nativeTheme.shouldUseDarkColors ? '#131313' : '#fcfcfc');
+const settingsFile = () => join(app.getPath('userData'), 'settings.json');
+
+function readSettings(): { appearance?: Appearance } {
+  try {
+    return JSON.parse(readFileSync(settingsFile(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+const theme = (): Theme => ({ appearance: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors });
+
+/**
+ * Light, dark or as macOS is set. nativeTheme makes menus and other native parts follow it, but Electron doesn't pass
+ * a forced choice on to the page's prefers-color-scheme, so the page is told which to draw.
+ */
+function setAppearance(appearance: Appearance, save = true): void {
+  if (!APPEARANCES.includes(appearance)) return;
+  nativeTheme.themeSource = appearance;
+  if (save) writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), appearance }));
+  buildMenu();
+  send('theme', theme());
+}
+
+function buildMenu(): void {
+  const look = (value: Appearance, label: string): MenuItemConstructorOptions => ({
+    label, type: 'radio', checked: nativeTheme.themeSource === value, click: () => setAppearance(value),
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Appearance', submenu: [look('system', 'Use System Setting'), look('light', 'Light'), look('dark', 'Dark')] },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[]),
+      ],
+    },
+    { role: 'windowMenu' },
+  ]));
+}
+
 function start(): void {
   const data = app.getPath('userData');
   mkdirSync(data, { recursive: true });
+  setAppearance(readSettings().appearance ?? 'system', false);
+  // macOS switched between light and dark, or the setting changed.
+  nativeTheme.on('updated', () => {
+    window?.setBackgroundColor(ground());
+    send('theme', theme());
+  });
   library = new Library(join(data, 'library.db'));
   thumbs = new Thumbnailer(library, join(data, 'thumbnails'), webPreferences, page('thumb.html'));
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, allow) => allow(false));
@@ -75,8 +132,9 @@ function openWindow(): void {
     title: 'Stash Goblin',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
-    backgroundColor: '#16181a',
-    webPreferences,
+    backgroundColor: ground(),
+    // The page needs to know before it first draws, so it doesn't flash the other colours.
+    webPreferences: { ...webPreferences, additionalArguments: [`--stash-dark=${nativeTheme.shouldUseDarkColors}`] },
   });
   window.once('ready-to-show', () => window?.show());
   window.on('closed', () => {
@@ -110,6 +168,8 @@ function handle(): void {
   const pathOf = (id: number) => library.get(id)?.path;
 
   on('roots', () => library.roots());
+  on('theme', () => theme());
+  on('set-appearance', (appearance: Appearance) => setAppearance(appearance));
   on('children', (path: string) => library.children(String(path)));
   on('query', (q: Query) => library.query(q));
   on('assets', (ids: number[]) => library.assets(ids));

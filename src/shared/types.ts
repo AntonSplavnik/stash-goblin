@@ -18,6 +18,15 @@ export interface Look {
 
 /** Which half of a look to copy to the rest of a folder. */
 
+/** Light or dark, or whatever macOS is set to. */
+export type Appearance = 'system' | 'light' | 'dark';
+export const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
+/** The setting, and what it comes to right now. */
+export interface Theme {
+  appearance: Appearance;
+  dark: boolean;
+}
+
 export interface SpreadResult {
   folder: string;
   /** Other models in the folder, and how many of them now look different. */

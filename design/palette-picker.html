@@ -384,8 +384,8 @@ function css(all) {
   color-scheme: dark;
 ${block(all.dark)}
 }
-@media (prefers-color-scheme: light) {
-  :root {
+@media all {
+  :root[data-theme='light'] {
     color-scheme: light;
 ${block(all.light).replace(/^/gm, '  ')}
   }

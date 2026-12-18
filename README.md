@@ -52,8 +52,12 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a
 sound, and plus and minus zoom.
 
-The buttons next to the search box sort the files and switch between the grid and a list with full names. The
-slider sets the thumbnail size. The row under them narrows the files to some formats, and says how many match.
+The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
+list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbnail size. The row under them narrows the
+files to some formats, and says how many match.
+
+The app follows macOS between light and dark. To keep it one way, use View, Appearance in the menu bar, or the
+button next to Add folders. Its colours are picked in `design/palette-picker.html`.
 
 The preview works like other 3D viewers. The buttons over its top right corner change how it's shown (textured,
 clay or wireframe, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,

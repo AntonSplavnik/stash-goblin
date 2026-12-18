@@ -1,7 +1,7 @@
 import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
-import { choice, divider, h, icon, number, onOff, option, plural, remembered, tool, toolToggle } from '../ui/dom.ts';
+import { choice, divider, h, icon, number, onOff, onTheme, option, plural, remembered, themeColor, tool, toolToggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
 import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
@@ -104,6 +104,11 @@ export class ModelView implements View {
       if (this.painter.isOpen && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 4) this.pickPart(e);
     });
     this.transport = this.player.element;
+    onTheme(() => {
+      this.stage.restyle();
+      this.outlinePart(this.outlined);
+      this.shade();
+    });
   }
 
   async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
@@ -320,12 +325,16 @@ export class ModelView implements View {
     this.buildTools();
   }
 
+  /** The part the texture picker outlines. */
+  private outlined = '*';
+
   private outlinePart(part: string): void {
+    this.outlined = part;
     this.outline?.removeFromParent();
     this.outline?.dispose();
     this.outline = null;
     const mesh = part === '*' ? undefined : this.paint?.parts[Number(part)];
-    if (mesh) this.stage.scene.add((this.outline = new BoxHelper(mesh, 0xa5cf63)));
+    if (mesh) this.stage.scene.add((this.outline = new BoxHelper(mesh, themeColor('accent-mark'))));
     this.dirty = true;
   }
 
@@ -509,6 +518,7 @@ export class ModelView implements View {
   private shade(): void {
     this.restore();
     if (this.shading !== 'Textured') {
+      this.wire.color.set(themeColor('accent-ink'));
       const replacement = this.shading === 'Clay' ? this.clay : this.wire;
       for (const root of [this.rig?.model.root, this.rig?.character?.root]) {
         root?.traverse((o: Object3D) => {

@@ -32,8 +32,8 @@ try {
       console.log(`${kind}: none in these folders`);
       continue;
     }
-    // Some packs hold empty files. Those have nothing to preview, so pick one with a thumbnail.
-    const card = page.locator('.card', { has: page.locator('img') }).first();
+    // Some packs hold empty files. Those have nothing to preview, so pick one with a thumbnail (sounds show theirs as a .wave).
+    const card = page.locator('.card:has(img, .wave)').first();
     await card.waitFor({ timeout: 30_000 });
     await card.click();
     await page.locator('#viewer .details dd').first().waitFor({ timeout: 30_000 });

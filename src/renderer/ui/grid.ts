@@ -158,6 +158,7 @@ export class Grid {
       card.element.style.cssText = `width:${size}px;height:${height}px;transform:translate(${x}px,${y}px)`;
       card.shot.style.height = this.isList ? '' : `${size}px`;
       card.element.setAttribute('aria-selected', String(i === this.selected));
+      card.element.classList.toggle('odd', this.isList && i % 2 === 1);
       const asset = this.assets.get(id);
       if (asset) this.fill(card, asset);
       else unknown.push(id);
@@ -231,7 +232,12 @@ export class Grid {
     card.element.classList.toggle('failed', asset.thumb === THUMB_FAILED);
     card.folder.textContent = asset.path.split('/').slice(-3, -1).join('/');
     card.bytes.textContent = fileSize(asset.size);
-    if (asset.thumb === THUMB_READY) {
+    if (asset.thumb === THUMB_READY && category === 'audio') {
+      // A waveform is only a shape, so paint it in the sound colour of the current look.
+      const wave = h('div', { class: 'wave' });
+      wave.style.setProperty('--picture', `url("stash://thumb/${asset.key}")`);
+      card.shot.replaceChildren(wave);
+    } else if (asset.thumb === THUMB_READY) {
       const image = h('img', { alt: '', draggable: false });
       image.src = `stash://thumb/${asset.key}`;
       card.shot.replaceChildren(image);

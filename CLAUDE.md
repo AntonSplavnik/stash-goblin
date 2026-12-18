@@ -138,6 +138,21 @@ the cards on screen and works as a grid or a list (`setList`). Settings persist 
 `remembered()` in localStorage. Colours and sizes are tokens at the top of `style.css`. Text contrast was measured to
 reach at least 4.5:1, and nothing is smaller than 12px.
 
+### Light and dark
+
+Every colour is a token in the first block of `style.css`, dark in `:root` and light in `:root[data-theme='light']`.
+That block is generated: open `design/palette-picker.html`, pick, press Copy choice and paste it over the block. The
+picker works out every token from 3 or 4 base colours and checks contrast. Don't hand-edit single colours there, or
+the light and dark versions drift apart.
+
+The main process owns the setting (`settings.json` in the data folder, View, Appearance, and the sidebar menu). It
+sets `nativeTheme.themeSource` for native menus, but Electron 45 doesn't pass a forced choice on to the page's
+`prefers-color-scheme`, even after a reload. So the page is told instead: `--stash-dark=` in `additionalArguments`
+before the first paint (`window.stash.startsDark`), then `theme` events, and `setTheme()` sets `data-theme`. Canvas
+and three.js colours come from `themeColor('name')`, redrawn in `onTheme()` (floor grid, outline, wireframe,
+waveform). Sound thumbnails are only a shape, so the grid paints them with a CSS mask in `--audio` instead of showing
+the picture.
+
 The preview panel follows 3D viewers such as Sketchfab and Fab: each `View` puts icon buttons for how it's shown in
 `tools`, which float over the top right of the preview; playback in `transport`, docked under it; and settings in
 `options`, one labelled line each, made with `option()`. The viewer adds a grid of details from `Shown.details`, and
