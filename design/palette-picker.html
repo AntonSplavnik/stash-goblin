@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <title>Stash Goblin · Pick a palette</title>
 <!--
-  Pick the app's colours. Each palette is 3 or 4 pastel colours:
+  Pick the app's colours. Each palette is 3 or 4 colours:
   1 = accent and Models, 2 = Animations, 3 = Textures, 4 = Sounds (3-colour palettes reuse colour 2 for Sounds).
   Every other colour, in dark and light mode, is worked out from them here, with text contrast checked against
   WCAG (4.5:1 for text, 3:1 for marks such as focus rings). "Copy choice" copies the CSS for src/renderer/style.css.
+
+  "From the book" holds the 228 three and four colour combinations of Sanzo Wada's A Dictionary of Color Combinations
+  (Seigensha, 2010), in the order the book draws them. The colours are its printed swatches as scanned, balanced to
+  the paper. Names, CMYK values and combinations were read from its index and checked: every combination numbered
+  121-240 has 3 colours and every one from 241 to 348 has 4.
 -->
 <style>
   :root { color-scheme: dark; font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; background: #101112; color: #e8e9e6; }
@@ -28,6 +33,23 @@
   .palette[aria-pressed='true'] .dots i { box-shadow: 0 0 0 2px #24282a; }
   .palette .name { flex: 1; margin-left: 8px; }
   .palette small { color: #8d938c; }
+  .list { max-height: 46vh; overflow-y: auto; margin: 0 -6px; padding: 2px 6px; }
+  .combos { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 4px; }
+  .combo { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 9px; text-align: left; }
+  .combo:hover { background: #1f2223; }
+  .combo[aria-pressed='true'] { background: #24282a; box-shadow: inset 0 0 0 1.5px #e8e9e6; }
+  .strip { display: flex; height: 30px; border-radius: 5px; overflow: hidden; }
+  .strip i { flex: 1; }
+  .combo small { color: #8d938c; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; color: #b9beb8; text-align: left; }
+  .switch i { flex: none; }
+  .switch i { position: relative; width: 30px; height: 17px; border-radius: 9px; background: #3a3e3f; }
+  .switch i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left 150ms; }
+  .switch[aria-checked='true'] i { background: #9fd49a; }
+  .switch[aria-checked='true'] i::after { left: 15px; }
+  .credit { font-size: 12px; color: #8d938c; margin-bottom: 10px; }
+  .stage h2 small { font-size: 12px; font-weight: 400; color: #8d938c; }
   .seg { display: flex; flex-wrap: wrap; gap: 4px; }
   .seg button { height: 28px; padding: 0 10px; border-radius: 7px; background: #222526; color: #b9beb8; }
   .seg button[aria-pressed='true'] { background: #e8e9e6; color: #161819; }
@@ -136,7 +158,20 @@
     <p>Click a palette and look at both versions of the app on the right. Change any colour if you like, then press
       <b>Copy choice</b> and paste it to Claude, or just say the palette's name.</p>
   </div>
-  <section><h2>Palettes</h2><div class="palettes" id="palettes"></div></section>
+  <section>
+    <div class="seg" id="tabs" style="margin-bottom: 12px"></div>
+    <div id="pastels" class="list"><div class="palettes" id="palettes"></div></div>
+    <div id="book">
+      <p class="credit">Sanzo Wada’s <i>A Dictionary of Color Combinations</i>: its combinations of 3 and 4 colours, laid
+        out as in the book. Hover one for its colours’ names.</p>
+      <div class="filters">
+        <div class="seg" id="sizes"></div>
+        <div class="seg" id="sorts"></div>
+        <button class="switch" id="pastel" role="switch"><i></i>Pastel version: lighter and softer, same hues</button>
+      </div>
+      <div class="list"><div class="combos" id="combos"></div></div>
+    </div>
+  </section>
   <section><h2>Greys</h2><div class="seg" id="neutrals"></div></section>
   <section><h2>Colours (click one to change it)</h2><div class="roles" id="roles"></div></section>
   <section>
@@ -268,6 +303,31 @@ const PALETTES = [
   { name: 'Sage, clay, dusk', colors: [P(145, 0.07, 0.84), P(40, 0.08, 0.84), P(280, 0.07, 0.84)] },
   { name: 'Today’s colours', note: 'what the app uses now, not pastel', colors: ['#a5cf63', '#7fc8e8', '#d79ae0', '#e6b450'] },
 ];
+const BOOK = {"colors":[["Hermosa Pink","#ffc0df","C0 M30 Y6 K0"],["Corinthian Pink","#ffb2c1","C0 M35 Y15 K0"],["Cameo Pink","#eab3c3","C10 M32 Y19 K0"],["Fawn","#dcafa9","C18 M31 Y30 K0"],["Light Brown Drab","#c696a0","C8 M30 Y20 K25"],["Coral Red","#ff8277","C0 M55 Y40 K0"],["Fresh Color","#ff8669","C0 M53 Y45 K0"],["Grenadine Pink","#ef7a53","C0 M62 Y58 K0"],["Eosine Pink","#e27592","C0 M63 Y23 K0"],["Spinel Red","#e06389","C0 M70 Y21 K0"],["Old Rose","#c85e6b","C15 M70 Y40 K0"],["Eugenia Red","#dc5745","C7 M76 Y60 K0"],["Eugenia Red","#d14648","C0 M80 Y50 K10"],["Raw Sienna","#c36322","C18 M58 Y100 K12"],["Vinaceous Tawny","#c45323","C17 M72 Y100 K6"],["Jasper Red","#ff4708","C2 M83 Y100 K0"],["Spectrum Red","#ff1a03","C5 M100 Y100 K0"],["Red Orange","#ff3307","C9 M90 Y100 K0"],["Etruscan Red","#e34524","C16 M80 Y74 K6"],["Burnt Sienna","#ca4311","C22 M76 Y100 K15"],["Ocher Red","#b94738","C18 M73 Y63 K20"],["Scarlet","#e51e20","C10 M95 Y72 K7"],["Carmine","#e60f15","C0 M100 Y75 K16"],["Indian Lake","#b82e57","C12 M89 Y35 K9"],["Rosolane Purple","#aa3369","C30 M90 Y33 K0"],["Pomegranate Purple","#a9183e","C23 M100 Y50 K6"],["Hydrangea Red","#9e333a","C38 M90 Y70 K0"],["Brick Red","#a8371f","C22 M84 Y100 K18"],["Carmine Red","#9e252b","C25 M95 Y80 K16"],["Pompeian Red","#a3232e","C18 M97 Y74 K19"],["Red","#962135","C30 M100 Y70 K10"],["Brown","#8c2c19","C35 M74 Y90 K35"],["Hay's Russet","#852117","C37 M85 Y87 K35"],["Vandyke Red","#901411","C32 M95 Y95 K33"],["Pansy Purple","#870c29","C34 M100 Y60 K34"],["Pale Burnt Lake","#911d1f","C25 M90 Y80 K40"],["Violet Red","#4c1f52","C75 M100 Y50 K5"],["Vistoris Lake","#6c343f","C40 M71 Y55 K40"],["Sulphur Yellow","#f7eec9","C4 M4 Y28 K0"],["Pale Lemon Yellow","#fff1b1","C0 M4 Y38 K0"],["Naples Yellow","#fde79c","C2 M7 Y44 K0"],["Ivory Buff","#ecd7a8","C8 M15 Y40 K0"],["Seashell Pink","#f8dcca","C0 M19 Y23 K0"],["Light Pinkish Cinnamon","#f9cc9d","C0 M25 Y40 K0"],["Pinkish Cinnamon","#f1b679","C5 M32 Y53 K0"],["Cinnamon Buff","#ffcc6a","C0 M25 Y57 K0"],["Cream Yellow","#ffc549","C0 M28 Y68 K0"],["Golden Yellow","#ffa535","C2 M42 Y74 K0"],["Vinaceous Cinnamon","#ffb294","C4 M40 Y42 K0"],["Ochraceous Salmon","#ebad79","C15 M38 Y55 K0"],["Isabella Color","#d7ac66","C15 M28 Y60 K10"],["Maple","#dbac66","C5 M26 Y56 K20"],["Olive Buff","#d6d19e","C16 M6 Y42 K12"],["Ecru","#bbae95","C20 M25 Y40 K6"],["Yellow","#ffe501","C0 M0 Y100 K0"],["Lemon Yellow","#f9e311","C5 M0 Y85 K0"],["Apricot Yellow","#ffd601","C0 M10 Y100 K0"],["Pyrite Yellow","#c7ac2b","C23 M25 Y80 K0"],["Olive Ocher","#d4ae17","C18 M26 Y90 K0"],["Yellow Ocher","#e2af19","C12 M28 Y88 K0"],["Orange Yellow","#ffaf0b","C0 M33 Y100 K0"],["Yellow Orange","#ff9904","C0 M45 Y100 K0"],["Apricot Orange","#ff821e","C0 M55 Y75 K0"],["Orange","#ff630b","C0 M68 Y100 K0"],["Peach Red","#ff4c0d","C0 M80 Y90 K0"],["English Red","#ff540c","C13 M73 Y100 K0"],["Cinnamon Rufous","#de621e","C20 M60 Y82 K5"],["Orange Rufous","#e65711","C18 M65 Y100 K8"],["Sulphine Yellow","#cc9706","C24 M32 Y100 K4"],["Khaki","#bd8015","C24 M45 Y100 K6"],["Citron Yellow","#b1aa13","C35 M17 Y95 K0"],["Citrine","#a38b13","C36 M32 Y100 K7"],["Buffy Citrine","#937c2b","C42 M40 Y82 K8"],["Dark Citrine","#8d8148","C38 M34 Y67 K20"],["Light Grayish Olive","#847d52","C43 M36 Y62 K19"],["Kronbergs Green","#848249","C48 M35 Y70 K12"],["Olive","#81751e","C48 M38 Y100 K15"],["Orange Citrine","#b36813","C28 M48 Y92 K24"],["Sudan Brown","#b65a38","C25 M60 Y65 K19"],["Olive Green","#686521","C56 M40 Y85 K22"],["Light Brownish Olive","#8b6832","C42 M46 Y73 K24"],["Deep Grayish Olive","#61552d","C50 M48 Y78 K37"],["Pale Raw Umber","#764224","C46 M63 Y87 K32"],["Sepia","#66411e","C48 M60 Y100 K40"],["Madder Brown","#7a251b","C36 M88 Y100 K38"],["Mars Brown / Tobacco","#5a301f","C39 M76 Y100 K47"],["Vandyke Brown","#3e2f25","C56 M71 Y97 K52"],["Turquoise Green","#bee3d5","C29 M0 Y24 K0"],["Glaucous Green","#bed2cc","C30 M9 Y24 K0"],["Dark Greenish Glaucous","#c0c4ad","C30 M15 Y36 K0"],["Yellow Green","#c3c938","C35 M0 Y72 K0"],["Light Green Yellow","#d7cb09","C26 M5 Y85 K0"],["Night Green","#90b00b","C52 M0 Y100 K0"],["Olive Yellow","#ae951c","C40 M30 Y80 K0"],["Artemisia Green","#628b90","C57 M28 Y39 K8"],["Andover Green","#5c7571","C60 M40 Y50 K10"],["Rainette Green","#80875b","C42 M20 Y62 K28"],["Chromium Green","#738f70","C50 M16 Y58 K20"],["Pistachio Green","#508376","C64 M29 Y56 K6"],["Sea Green","#129f90","C80 M0 Y51 K0"],["Benzol Green","#077b89","C100 M15 Y55 K0"],["Light Porcelain Green","#148089","C86 M22 Y50 K3"],["Green","#1c8659","C75 M21 Y73 K0"],["Dull Viridian Green","#06784c","C90 M20 Y80 K0"],["Oil Green","#808011","C53 M28 Y100 K8"],["Diamine Green","#0f6c20","C87 M20 Y100 K10"],["Cossack Green","#276529","C76 M32 Y91 K18"],["Lincoln Green","#504d28","C60 M48 Y86 K37"],["Blackish Olive","#474f44","C56 M32 Y63 K55"],["Deep Slate Olive","#2a2d2d","C76 M60 Y80 K62"],["Nile Blue","#b7e3e9","C25 M0 Y10 K0"],["Pale King's Blue","#a2d7ee","C33 M4 Y7 K0"],["Light Glaucous Blue","#9cc6dd","C35 M10 Y14 K0"],["Salvia Blue","#8cabd8","C41 M25 Y10 K0"],["Cobalt Green","#86c6ad","C42 M0 Y42 K0"],["Calamine Blue","#6bc9d8","C50 M0 Y20 K0"],["Venice Green","#51b9bd","C58 M0 Y30 K0"],["Cerulian Blue","#0f8cb3","C84 M26 Y32 K0"],["Peacock Blue","#0491a0","C100 M19 Y43 K0"],["Green Blue","#10909b","C82 M24 Y40 K3"],["Olympic Blue","#5274d0","C69 M44 Y10 K0"],["Blue","#135fe2","C95 M54 Y0 K0"],["Antwarp Blue","#0a69a7","C100 M40 Y30 K10"],["Helvetia Blue","#1946a1","C100 M62 Y19 K10"],["Dark Medici Blue","#4b636b","C70 M45 Y45 K15"],["Dusky Green","#0a403b","C100 M30 Y64 K50"],["Deep Lyons Blue","#202a78","C100 M85 Y15 K6"],["Violet Blue","#352c53","C85 M79 Y38 K16"],["Vandar Poel's Blue","#183558","C100 M73 Y43 K10"],["Dark Tyrian Blue","#202d48","C90 M66 Y36 K50"],["Dull Violet Black","#1f223e","C100 M90 Y38 K50"],["Deep Indigo","#202235","C100 M92 Y52 K60"],["Deep Slate Green","#243236","C80 M50 Y60 K70"],["Grayish Lavender","#afb4f2","C28 M28 Y0 K0"],["Grayish Lavender","#bba7c8","C25 M33 Y20 K0"],["Laelia Pink","#cb8ec3","C20 M48 Y18 K0"],["Lilac","#b47bcf","C28 M54 Y8 K0"],["Eupatorium Purple","#c146ab","C25 M79 Y12 K0"],["Light Mauve","#8d62cc","C43 M62 Y5 K0"],["Aconite Violet","#9c5ec6","C39 M68 Y5 K0"],["Dull Blue Violet","#7267ad","C57 M60 Y17 K0"],["Dark Soft Violet","#4d53ab","C70 M68 Y13 K0"],["Blue Violet","#473caa","C72 M80 Y0 K0"],["Purple Drab","#75525b","C38 M65 Y49 K26"],["Deep Violet / Plumbeous","#55647c","C61 M52 Y43 K7"],["Vernonia Purple","#794459","C42 M78 Y46 K15"],["Dark Slate Purple","#4f3b4a","C64 M85 Y60 K10"],["Taupe Brown","#76475a","C30 M70 Y35 K40"],["Violet Carmine","#582230","C64 M90 Y70 K10"],["Violet","#2f258c","C85 M90 Y18 K0"],["Red Violet","#3c1661","C76 M100 Y25 K15"],["Cotinga Purple","#41163c","C66 M100 Y42 K40"],["Dusky Madder Violet","#3a1a43","C75 M100 Y46 K30"],["White","#ffffff","C0 M0 Y0 K0"],["Neutral Gray","#c2cbcf","C29 M18 Y20 K0"],["Mineral Gray","#a6b8ba","C33 M18 Y25 K7"],["Warm Gray","#a1a3a0","C37 M28 Y36 K3"],["Slate Color","#24353e","C85 M70 Y62 K30"],["Black","#26272c","C20 M10 Y15 K100"]],"combos":[[121,[107,49,31]],[122,[100,46,22]],[123,[5,147,55]],[124,[93,59,35]],[125,[117,3,127]],[126,[59,126,41]],[127,[45,98,141]],[128,[116,138,1]],[129,[69,113,56]],[130,[28,149,13]],[131,[65,118,13]],[132,[71,47,38]],[133,[99,33,71]],[134,[8,138,150]],[135,[113,38,106]],[136,[150,21,103]],[137,[18,98,45]],[138,[47,116,55]],[139,[154,131,113]],[140,[47,157,122]],[141,[63,129,90]],[142,[26,113,68]],[143,[156,121,136]],[144,[63,158,24]],[145,[130,31,70]],[146,[69,105,81]],[147,[87,33,9]],[148,[60,117,58]],[149,[132,63,58]],[150,[42,70,88]],[151,[61,128,38]],[152,[18,112,32]],[153,[8,60,70]],[154,[22,54,121]],[155,[100,15,131]],[156,[149,58,114]],[157,[34,58,120]],[158,[66,92,55]],[159,[115,69,133]],[160,[124,82,68]],[161,[44,123,31]],[162,[96,10,136]],[163,[87,122,56]],[164,[60,149,17]],[165,[37,9,2]],[166,[7,40,132]],[167,[111,53,128]],[168,[128,55,145]],[169,[1,156,39]],[170,[24,60,150]],[171,[61,88,35]],[172,[122,150,66]],[173,[55,84,87]],[174,[147,134,1]],[175,[52,44,142]],[176,[115,0,42]],[177,[72,35,133]],[178,[112,41,119]],[179,[17,126,47]],[180,[138,154,45]],[181,[151,149,28]],[182,[86,13,131]],[183,[145,150,144]],[184,[74,41,9]],[185,[39,4,18]],[186,[32,121,49]],[187,[134,123,139]],[188,[114,96,113]],[189,[116,55,109]],[190,[158,65,41]],[191,[121,4,59]],[192,[46,144,86]],[193,[101,40,7]],[194,[15,120,42]],[195,[9,39,154]],[196,[70,142,111]],[197,[141,8,154]],[198,[102,56,19]],[199,[126,20,80]],[200,[52,28,97]],[201,[76,7,114]],[202,[114,157,87]],[203,[48,107,39]],[204,[24,112,66]],[205,[48,35,149]],[206,[1,66,47]],[207,[158,88,78]],[208,[119,38,122]],[209,[61,113,41]],[210,[55,107,45]],[211,[131,62,93]],[212,[77,113,29]],[213,[56,111,48]],[214,[78,41,149]],[215,[137,46,121]],[216,[15,158,102]],[217,[35,49,105]],[218,[144,133,123]],[219,[15,125,97]],[220,[139,25,49]],[221,[158,28,154]],[222,[61,59,67]],[223,[4,49,87]],[224,[124,9,147]],[225,[146,125,22]],[226,[149,46,37]],[227,[117,112,0]],[228,[28,154,39]],[229,[154,109,47]],[230,[7,87,114]],[231,[32,2,120]],[232,[131,22,44]],[233,[127,28,72]],[234,[111,82,45]],[235,[61,41,134]],[236,[143,126,69]],[237,[28,113,84]],[238,[156,151,49]],[239,[4,88,57]],[240,[6,117,54]],[241,[17,124,39,50]],[242,[8,105,19,158]],[243,[13,79,41,157]],[244,[4,122,14,95]],[245,[104,157,129,28]],[246,[27,1,38,45]],[247,[13,100,126,56]],[248,[133,69,8,146]],[249,[58,124,32,53]],[250,[57,64,99,110]],[251,[30,105,157,54]],[252,[12,68,119,13]],[253,[62,55,151,157]],[254,[135,76,38,1]],[255,[115,158,57,13]],[256,[158,63,48,103]],[257,[121,16,139,60]],[258,[44,76,35,122]],[259,[119,156,55,123]],[260,[10,99,88,48]],[261,[156,30,39,115]],[262,[41,12,106,71]],[263,[44,157,19,87]],[264,[1,117,17,89]],[265,[93,10,130,56]],[266,[16,41,96,100]],[267,[121,61,100,46]],[268,[109,4,110,13]],[269,[139,35,13,158]],[270,[38,12,79,106]],[271,[114,132,25,119]],[272,[113,87,63,39]],[273,[34,154,0,78]],[274,[73,138,64,120]],[275,[18,53,84,147]],[276,[42,158,8,90]],[277,[9,130,76,24]],[278,[58,125,106,46]],[279,[13,129,48,53]],[280,[107,147,12,135]],[281,[122,100,39,114]],[282,[136,51,114,12]],[283,[35,97,116,20]],[284,[11,99,56,125]],[285,[4,64,19,87]],[286,[60,118,19,127]],[287,[111,8,57,115]],[288,[61,147,83,158]],[289,[130,55,127,91]],[290,[107,37,39,114]],[291,[115,114,99,91]],[292,[39,53,44,50]],[293,[13,87,94,102]],[294,[106,46,113,38]],[295,[46,54,130,121]],[296,[82,49,38,157]],[297,[19,61,127,79]],[298,[55,64,13,158]],[299,[104,48,122,23]],[300,[115,46,7,87]],[301,[16,41,139,96]],[302,[46,53,122,110]],[303,[40,64,154,109]],[304,[100,46,73,32]],[305,[44,56,87,70]],[306,[103,110,100,55]],[307,[151,133,22,139]],[308,[65,3,114,21]],[309,[47,62,128,127]],[310,[76,44,109,38]],[311,[29,89,46,91]],[312,[19,94,123,61]],[313,[22,158,105,54]],[314,[152,126,8,32]],[315,[47,137,38,7]],[316,[150,33,103,149]],[317,[87,43,55,53]],[318,[80,132,125,108]],[319,[56,61,13,106]],[320,[104,5,112,38]],[321,[38,113,4,109]],[322,[142,137,27,16]],[323,[45,70,158,84]],[324,[29,139,120,154]],[325,[132,40,12,59]],[326,[92,38,64,90]],[327,[53,8,134,13]],[328,[27,101,62,86]],[329,[157,46,134,151]],[330,[110,113,52,119]],[331,[138,149,23,130]],[332,[109,125,5,21]],[333,[114,55,19,121]],[334,[76,122,90,42]],[335,[33,157,61,149]],[336,[32,8,39,108]],[337,[37,148,158,135]],[338,[60,134,125,28]],[339,[65,49,127,112]],[340,[64,99,158,154]],[341,[106,112,109,7]],[342,[109,46,1,77]],[343,[41,81,128,19]],[344,[139,45,158,126]],[345,[142,32,110,116]],[346,[91,24,95,87]],[347,[99,123,136,93]],[348,[151,106,109,52]]]};
+
+const BOOK_SETS = BOOK.combos.map(([n, members]) => ({
+  id: `book-${n}`, n,
+  names: members.map((i) => BOOK.colors[i][0]),
+  printed: members.map((i) => BOOK.colors[i][1]),
+}));
+for (const set of BOOK_SETS) set.light = set.printed.reduce((sum, hex) => sum + hexToOklch(hex)[0], 0) / set.printed.length;
+
+/** The same hue, light and soft. Darker colours stay a little darker than lighter ones. */
+function pastel(hex) {
+  const [L, C, H] = hexToOklch(hex);
+  if (C < 0.03) return oklch(Math.max(L, 0.84), C, H);
+  return oklch(Math.min(0.93, Math.max(L, 0.8 + 0.1 * L)), Math.min(C, 0.11), H);
+}
+
+/** Which colour plays which part: the most vivid one leads as the accent, greys and black come last. */
+function roleOrder(printed) {
+  const score = (hex) => { const [L, C] = hexToOklch(hex); return C < 0.03 ? -1 : C * (1 - Math.abs(L - 0.72)); };
+  const order = printed.map((_, i) => i);
+  const lead = order.reduce((best, i) => (score(printed[i]) > score(printed[best]) ? i : best), 0);
+  const rest = order.filter((i) => i !== lead).sort((a, b) => (score(printed[a]) < 0) - (score(printed[b]) < 0));
+  return [lead, ...rest];
+}
+
 const NEUTRALS = { Graphite: [0, 0], Warm: [75, 0.01], Cool: [250, 0.012], 'Tinted by colour 1': [null, 0.012] };
 const ROLES = ['Accent and Models', 'Animations', 'Textures', 'Sounds'];
 
@@ -291,12 +351,23 @@ function tokens(colors, neutral, mode) {
   t.scheme = mode;
 
   // The accent: a pastel fill with dark text on it in both modes, readable text and marks around it.
-  t.accent = colors[0];
-  t['accent-on'] = oklch(0.24, Math.min(accentC, 0.05), accentH);
+  // Dark text on light fills, white on deep ones. A middling colour that suits neither moves as little as it must.
+  const darkOn = oklch(0.24, Math.min(accentC, 0.05), accentH);
+  const textOn = (fill) => (contrast(darkOn, fill) >= contrast('#ffffff', fill) ? darkOn : '#ffffff');
+  let fill = colors[0];
+  for (let step = 0.01; contrast(textOn(fill), fill) < 4.5 && step < 0.4; step += 0.01) {
+    const lighter = oklch(accentL + step, accentC, accentH), darker = oklch(accentL - step, accentC, accentH);
+    if (contrast(darkOn, lighter) >= 4.5) fill = lighter;
+    else if (contrast('#ffffff', darker) >= 4.5) fill = darker;
+  }
+  t.accent = fill;
+  t['accent-on'] = textOn(fill);
   t['accent-ground'] = dark ? oklch(0.31, Math.min(accentC * 0.45, 0.045), accentH) : oklch(0.935, Math.min(accentC * 0.5, 0.045), accentH);
   const inkFor = (hex, against) => {
     const [l, c, h] = hexToOklch(hex);
-    return dark ? readable(Math.max(l, 0.78), c, h, against, 4.5, false) : readable(0.55, Math.min(Math.max(c, 0.08) * 1.3, 0.15), h, against, 4.5, true);
+    // Greys and black stay grey: only real colours get their chroma raised for light mode.
+    return dark ? readable(Math.max(l, 0.78), c, h, against, 4.5, false)
+      : readable(0.55, c < 0.03 ? c : Math.min(Math.max(c, 0.08) * 1.3, 0.15), h, against, 4.5, true);
   };
   t['accent-ink'] = inkFor(colors[0], [...surfaces, t['accent-ground']]);
   t['accent-mark'] = dark ? readable(Math.max(accentL, 0.78), accentC, accentH, [t.panel, t['accent-ground']], 3, false)
@@ -312,14 +383,29 @@ const saved = JSON.parse(localStorage.getItem('choice') || 'null');
 const edits = JSON.parse(localStorage.getItem('edits') || '{}');
 let current = saved?.palette ?? 'Sorbet';
 let neutral = saved?.neutral ?? 'Warm';
-const colorsOf = (name) => edits[name] ?? PALETTES.find((p) => p.name === name).colors;
+let tab = saved?.tab ?? 'pastels';
+const view = { pastel: true, size: 'all', sort: 'light', ...saved?.view };
+const isBook = (id) => id.startsWith('book-');
+const setOf = (id) => BOOK_SETS.find((set) => set.id === id);
+/** Changes to a book combination belong to its printed or its pastel version. */
+const editKey = (id) => (isBook(id) ? `${id}${view.pastel ? ':pastel' : ''}` : id);
+function baseColors(id) {
+  if (!isBook(id)) return PALETTES.find((p) => p.name === id).colors;
+  const set = setOf(id);
+  return roleOrder(set.printed).map((i) => (view.pastel ? pastel(set.printed[i]) : set.printed[i]));
+}
+const colorsOf = (id) => edits[editKey(id)] ?? baseColors(id);
+const namesOf = (id) => (isBook(id) ? roleOrder(setOf(id).printed).map((i) => setOf(id).names[i]) : null);
+const describe = (id) => (isBook(id)
+  ? `A Dictionary of Color Combinations no. ${setOf(id).n}: ${namesOf(id).join(', ')}, ${view.pastel ? 'pastel version' : 'as printed'}`
+  : id);
 
 const stage = document.getElementById('stage');
 const mocks = {};
 for (const mode of ['dark', 'light']) {
   const block = document.createElement('section');
   const title = document.createElement('h2');
-  title.innerHTML = `<span>${mode === 'dark' ? 'Dark' : 'Light'}</span>`;
+  title.innerHTML = `<span>${mode === 'dark' ? 'Dark' : 'Light'}</span><small class="which"></small>`;
   const checks = document.createElement('div');
   checks.className = 'checks';
   const mock = document.getElementById('mock').content.firstElementChild.cloneNode(true);
@@ -328,7 +414,50 @@ for (const mode of ['dark', 'light']) {
   mocks[mode] = { mock, checks };
 }
 
+function seg(id, options, value, choose) {
+  document.getElementById(id).replaceChildren(...options.map(([key, label]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(key === value));
+    b.onclick = () => { choose(key); draw(); };
+    return b;
+  }));
+}
+
+function drawBook() {
+  seg('tabs', [['pastels', 'Pastel sets'], ['book', `From the book (${BOOK_SETS.length})`]], tab, (t) => (tab = t));
+  document.getElementById('pastels').hidden = tab !== 'pastels';
+  document.getElementById('book').hidden = tab !== 'book';
+  if (tab !== 'book') return;
+  seg('sizes', [['all', '3 and 4 colours'], ['3', '3 colours'], ['4', '4 colours']], view.size, (v) => (view.size = v));
+  seg('sorts', [['light', 'Lightest first'], ['number', 'Book order']], view.sort, (v) => (view.sort = v));
+  const toggle = document.getElementById('pastel');
+  toggle.setAttribute('aria-checked', String(view.pastel));
+  toggle.onclick = () => { view.pastel = !view.pastel; draw(); };
+  const sets = BOOK_SETS.filter((set) => view.size === 'all' || set.printed.length === Number(view.size))
+    .sort((a, b) => (view.sort === 'light' ? b.light - a.light : a.n - b.n));
+  const list = document.getElementById('combos');
+  const scroll = list.parentElement.scrollTop;
+  list.replaceChildren(...sets.map((set) => {
+    const b = document.createElement('button');
+    b.className = 'combo';
+    b.title = `No. ${set.n}: ${set.names.join(', ')}`;
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', String(set.id === current));
+    const strip = document.createElement('span');
+    strip.className = 'strip';
+    for (const hex of set.printed) { const i = document.createElement('i'); i.style.background = view.pastel ? pastel(hex) : hex; strip.append(i); }
+    const number = document.createElement('small');
+    number.textContent = `No. ${set.n}${edits[`${set.id}${view.pastel ? ':pastel' : ''}`] ? ' · changed' : ''}`;
+    b.append(strip, number);
+    b.onclick = () => { current = set.id; draw(); };
+    return b;
+  }));
+  list.parentElement.scrollTop = scroll;
+}
+
 function drawPalettes() {
+  drawBook();
   const list = document.getElementById('palettes');
   list.replaceChildren(...PALETTES.map((p) => {
     const b = document.createElement('button');
@@ -362,9 +491,10 @@ function drawRoles() {
     input.type = 'color';
     input.value = c;
     input.setAttribute('aria-label', ROLES[i]);
-    input.oninput = () => { const next = [...colorsOf(current)]; next[i] = input.value; edits[current] = next; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
+    input.oninput = () => { const next = [...colorsOf(current)]; next[i] = input.value; edits[editKey(current)] = next; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
     const label = document.createElement('span');
-    label.textContent = i === 1 && colors.length === 3 ? 'Animations and Sounds' : ROLES[i];
+    const role = i === 1 && colors.length === 3 ? 'Animations and Sounds' : ROLES[i];
+    label.textContent = isBook(current) ? `${role}: ${namesOf(current)[i]}` : role;
     const code = document.createElement('code');
     code.textContent = c;
     return [input, label, code];
@@ -378,7 +508,7 @@ function check(t, label, fg, bg, ratio) {
 
 function css(all) {
   const block = (t) => Object.entries(t).filter(([k]) => k !== 'scheme').map(([k, v]) => `  --${k}: ${v};`).join('\n');
-  return `/* Palette: ${current}${edits[current] ? ' (changed)' : ''}, greys: ${neutral}. Colours: ${colorsOf(current).join(' ')}.
+  return `/* Palette: ${describe(current)}${edits[editKey(current)] ? ' (changed)' : ''}, greys: ${neutral}. Colours: ${colorsOf(current).join(' ')}.
    Made with design/palette-picker.html */
 :root {
   color-scheme: dark;
@@ -393,7 +523,8 @@ ${block(all.light).replace(/^/gm, '  ')}
 }
 
 function draw() {
-  localStorage.setItem('choice', JSON.stringify({ palette: current, neutral }));
+  localStorage.setItem('choice', JSON.stringify({ palette: current, neutral, tab, view }));
+  for (const which of document.querySelectorAll('.which')) which.textContent = describe(current);
   drawPalettes();
   drawRoles();
   const colors = colorsOf(current);
@@ -421,9 +552,9 @@ document.getElementById('copy').onclick = async () => {
   const text = document.getElementById('css').value;
   const area = document.getElementById('css');
   try { await navigator.clipboard.writeText(text); } catch { area.select(); document.execCommand('copy'); }
-  document.getElementById('copied').textContent = `Copied “${current}” with ${neutral.toLowerCase()} greys. Paste it to Claude.`;
+  document.getElementById('copied').textContent = `Copied “${isBook(current) ? `No. ${setOf(current).n}` : current}” with ${neutral.toLowerCase()} greys. Paste it to Claude.`;
 };
-document.getElementById('reset').onclick = () => { delete edits[current]; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
+document.getElementById('reset').onclick = () => { delete edits[editKey(current)]; localStorage.setItem('edits', JSON.stringify(edits)); draw(); };
 draw();
 </script>
 </body>
