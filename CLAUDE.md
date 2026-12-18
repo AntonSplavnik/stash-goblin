@@ -151,11 +151,14 @@ universal tokens onto this app's names (`appTokens()`), shows the app as a mock-
 and "Copy for style.css" gives the block. From the command line, `node ../style-picker/cli.cjs --light N --dark N
 --format json` gives the same universal tokens.
 
-How the roles map:
+How the roles map. A bigger combination reaches further, so 2, 3 and 4 colours look different:
 - Greys (`--ground`, `--panel`, `--raised`, `--line`, `--track`, `--hover`, text): tinted by each theme's base colour.
+- `--nav`: the sidebar's background. The second colour's tinted surface with 3 or 4 colours, the panel grey with 2.
 - `--select`, `--select-ink`, `--select-line`: the second colour, for everything selected or pressed (sidebar rows,
   format chips, segmented controls, pressed tool buttons, the selected card or list row). One colour means
-  "selected".
+  "selected". A 2-colour combination has no second colour, so these are a quiet accent, as macOS does.
+- `--screen-1`, `--screen-2`, `--floor-*`: the preview's backdrop and floor grid. The third colour's scale in a
+  4-colour combination, the greys otherwise.
 - `--accent` and friends: only actions (primary buttons, switches, focus rings, progress, links like Undo).
 - `--model`, `--animation`, `--texture`, `--audio`: steady category colours (green, blue, purple, amber) from the
   engine's `--cat-1..4`, not the palette's colours, so file types never look like actions. `--warning` stays clear of
@@ -164,7 +167,7 @@ How the roles map:
 **Not applied yet (as of 2026-12-18).** `style.css` still has the first generated block ("Today's colours", the
 old names without `--select*` and with `--hover` defined in the non-colour block), and selection still uses
 `--accent-ground` everywhere. To apply a chosen pair: paste the new block, delete `--hover` from the second `:root`
-block, and point the selected states listed above at `--select` and `--select-line` instead of the accent tokens
+block, give `#sidebar` the `--nav` background, and point the selected states listed above at `--select` and `--select-line` instead of the accent tokens
 (sidebar `.row`, `.chip[aria-pressed]`, `.choice`, `.tool[aria-pressed]`, `.button[aria-pressed]`, the selected
 `.card .shot` and `.list .card`). Then check both themes with the smoke test and screenshots.
 

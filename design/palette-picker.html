@@ -8,9 +8,11 @@
   (palette.js) and Sanzo Wada's combinations (wada.js). Pick a combination and see the app in dark and light. "Copy for
   style.css" gives the first block of src/renderer/style.css, with the universal tokens mapped onto the app's names.
 
-  Roles follow 60-30-10. The base colour tints the greys (ground, panel, raised...). The second colour marks
-  everything selected or pressed: sidebar, chips, toggles and the selected file (--select, --select-line). The
-  accent is only for actions: buttons, switches, focus, progress and links. File types use steady category colours.
+  Roles follow 60-30-10, and a bigger combination reaches further. The base colour tints the greys (ground, panel,
+  raised...) and the accent is only for actions: buttons, switches, focus, progress and links. With three colours the
+  second tints the sidebar (--nav) and marks everything selected or pressed: sidebar rows, chips, toggles and the
+  selected file (--select, --select-line). With two there's no second colour, so selection is a quiet accent. With four
+  the third tints the preview's backdrop (--screen-1, --screen-2). File types use steady category colours.
 -->
 <style>
   :root { color-scheme: dark; font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; background: #101112; color: #e8e9e6; }
@@ -59,7 +61,7 @@
   .mock { --r: 7px; display: grid; grid-template-columns: 190px minmax(0, 1fr) 1px 330px; height: 560px; border-radius: 12px; overflow: hidden;
     font-size: 12.5px; color: var(--text); background: var(--ground); box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgb(0 0 0 / 0.35); color-scheme: var(--scheme); }
   .mock svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .m-side { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
+  .m-side { background: var(--nav); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
   .m-traffic { display: flex; gap: 7px; padding: 2px 6px 18px; }
   .m-traffic i { width: 11px; height: 11px; border-radius: 50%; background: var(--track); }
   .m-row { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; }
@@ -246,13 +248,13 @@
 
   /** The universal tokens under the names style.css uses, plus what only this app needs. */
   function appTokens(t, count, dark) {
-    const c = (i) => t[`c${i}-text`];
-    const surfaces = [t.bg, t.surface, t.raised];
+    // The preview's backdrop: the third colour in a four-colour combination, otherwise the greys.
+    const stage = count >= 4 ? 'c3' : 'grey';
     return {
-      ground: t.bg, panel: t.surface, raised: t.raised, line: t.border, track: t.track, hover: t.hover,
+      ground: t.bg, panel: t.surface, nav: t['second-surface'], raised: t.raised, line: t.border, track: t.track, hover: t.hover,
       text: t.text, soft: t['text-2'], faint: t['text-3'],
-      'screen-1': dark ? t['grey-4'] : t['grey-1'], 'screen-2': dark ? t['grey-1'] : t['grey-5'],
-      'floor-major': t['grey-8'], 'floor-minor': t['grey-6'],
+      'screen-1': dark ? t[`${stage}-4`] : t[`${stage}-1`], 'screen-2': dark ? t[`${stage}-1`] : t[`${stage}-5`],
+      'floor-major': t[`${stage}-8`], 'floor-minor': t[`${stage}-6`],
       accent: t.accent, 'accent-on': t['on-accent'], 'accent-ground': t['accent-soft'], 'accent-ink': t['accent-text'], 'accent-mark': t['accent-line'],
       select: t['second-soft'], 'select-ink': t['second-text'], 'select-line': t['second-line'],
       // File types keep steady category colours (green, blue, purple, amber), harmonized toward the accent, so they
@@ -333,7 +335,13 @@
       <span><b>${mode === 'light' ? 'Light' : 'Dark'}: No. ${th[mode].number}</b><small>${state.slot === mode ? 'Picking now' : 'Click to pick for this theme'}</small></span></button>`).join('');
     for (const b of $('slots').querySelectorAll('[data-slot]')) b.onclick = () => { state.slot = b.dataset.slot; draw(); };
     const choice = th[state.slot];
-    $('roles').innerHTML = choice.colors.map((c) => `<div><i style="background:${c.hex}"></i><span>${c.name}<br><small>${c.role} in the ${state.slot} theme · ${c.hex}</small></span></div>`).join('');
+    const where = {
+      base: 'tints the greys: page, panels, controls',
+      second: 'the sidebar and everything selected',
+      third: 'the preview’s backdrop',
+      accent: choice.colors.length === 2 ? 'actions, and selection as a quiet tint' : 'only actions: buttons, switches, focus',
+    };
+    $('roles').innerHTML = choice.colors.map((c) => `<div><i style="background:${c.hex}"></i><span>${c.name}<br><small>${c.role}: ${where[c.role]} · ${c.hex}</small></span></div>`).join('');
     const all = {};
     for (const mode of ['dark', 'light']) {
       const t = (all[mode] = appTokens(P.tokens(th[mode].hexes, { greys: state.greys, mode }), th[mode].colors.length, mode === 'dark'));
@@ -346,6 +354,7 @@
         check(t, 'Text on accent', 'accent-on', 'accent', 4.5),
         check(t, 'Focus ring, switch', 'accent-mark', 'panel', 3),
         check(t, 'Text on a selected row', 'text', 'select', 4.5),
+        check(t, 'Faint text on the sidebar', 'faint', 'nav', 4.5),
         check(t, 'Pressed icon', 'select-ink', 'select', 3),
         check(t, 'Selected outline', 'select-line', 'ground', 3),
         check(t, 'Models label', 'model', 'ground', 4.5),
