@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { app, BrowserWindow, nativeImage } from 'electron';
 
 // Where the rounded square sits in the logo. Around it the file is solid black, not transparent.
-const ART = { x: 12, y: 18, size: 1223 };
-// Cuts off the dark fringe where the square fades into the black.
-const TRIM = 5;
+// It isn't quite square (1033 × 1044), so it's stretched to fit; the 1% difference doesn't show.
+const ART = { x: 110, y: 110, width: 1033, height: 1044 };
+// Crops into the square. Its corners are rounder than Apple's, so with less than 19 px the black
+// around it shows as a thin crescent in each corner.
+const TRIM = 22;
 // Apple's template: an 824 px rounded square in the middle of 1024 px.
 const SHAPE = { x: 100, size: 824, radius: 186 };
 
@@ -34,7 +36,7 @@ async function draw() {
     ctx.beginPath();
     ctx.roundRect(${SHAPE.x}, ${SHAPE.x}, ${SHAPE.size}, ${SHAPE.size}, ${SHAPE.radius});
     ctx.clip();
-    ctx.drawImage(image, ${ART.x + TRIM}, ${ART.y + TRIM}, ${ART.size - TRIM * 2}, ${ART.size - TRIM * 2}, ${SHAPE.x}, ${SHAPE.x}, ${SHAPE.size}, ${SHAPE.size});
+    ctx.drawImage(image, ${ART.x + TRIM}, ${ART.y + TRIM}, ${ART.width - TRIM * 2}, ${ART.height - TRIM * 2}, ${SHAPE.x}, ${SHAPE.x}, ${SHAPE.size}, ${SHAPE.size});
     return canvas.toDataURL();
   })()`);
   const icon = nativeImage.createFromDataURL(png);
