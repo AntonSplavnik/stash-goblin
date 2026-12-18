@@ -1,9 +1,13 @@
-import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Mesh, type Object3D, PropertyBinding, type SkinnedMesh, Vector3 } from 'three';
+import {
+  type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, type Matrix4, type Mesh, type Object3D, PropertyBinding, type SkinnedMesh,
+  Vector3,
+} from 'three';
 import { BoneView } from './bones.ts';
-import { findHumanoid } from './humanoid.ts';
+import { findHumanoid, type Humanoid } from './humanoid.ts';
 import { bodyJoints, jointName } from './joints.ts';
 import type { LoadedModel } from './load.ts';
 import { Mannequin } from './mannequin.ts';
+import { type Character, Retarget } from './retarget.ts';
 
 const SAMPLES = 16;
 /** How finely to trace the route of a travelling character. */
@@ -23,6 +27,10 @@ export class Rig {
   bones: BoneView | null = null;
   /** A default body for motion-only files. Null if the skeleton isn't a person. */
   readonly mannequin: Mannequin | null = null;
+  /** The body parts of the skeleton, if it's a person. */
+  readonly body: Humanoid | null = null;
+  /** True for a model with a skinned body of a person, which can act out other files' animations. */
+  readonly isCharacter: boolean = false;
   clip: AnimationClip | null = null;
   private mixer: AnimationMixer;
   private action: AnimationAction | null = null;
@@ -38,28 +46,59 @@ export class Rig {
   /** Holds the model so it can be turned without touching the model's own rotation. */
   private stand = new Group();
   private joints: Object3D[];
+  /** Where each joint rests, in the space of `stand`. Other characters copy the motion away from this. */
+  private rest = new Map<Object3D, Matrix4>();
+  private retarget: Retarget | null = null;
+  private look: Look;
 
   constructor(model: LoadedModel, look: Look = 'Character') {
     this.model = model;
+    this.look = look;
     this.object.add(this.stand);
     this.stand.add(model.root);
     this.mixer = new AnimationMixer(model.root);
     this.joints = bodyJoints(model.root);
-    if (model.bonesOnly) {
-      // The body is shaped around the resting pose, so this has to happen before any clip plays.
-      this.object.updateMatrixWorld(true);
-      const body = findHumanoid(this.joints);
-      if (body) this.mannequin = new Mannequin(body);
-    }
+    // Bodies are shaped and matched in the resting pose, so this has to happen before any clip plays.
+    this.object.updateMatrixWorld(true);
+    for (const joint of this.joints) this.rest.set(joint, joint.matrixWorld.clone());
+    this.body = this.joints.length ? findHumanoid(this.joints) : null;
+    if (model.bonesOnly && this.body) this.mannequin = new Mannequin(this.body);
+    let skinned = false;
+    model.root.traverse((o) => (skinned ||= !!(o as SkinnedMesh).isSkinnedMesh));
+    this.isCharacter = skinned && !!this.body;
     this.setLook(look);
     this.pose(0);
   }
 
+  /** Whether the clips could be played on one of your own characters instead. */
+  get canRetarget(): boolean {
+    return !!this.body && this.model.clips.length > 0;
+  }
+
+  /** The character playing the clips in place of this model, if any. */
+  get character(): Character | null {
+    return this.retarget?.character ?? null;
+  }
+
+  /** Plays the clips on another character, hiding this model. Null brings this model back. */
+  setCharacter(character: Character | null): void {
+    this.retarget?.detach();
+    this.retarget = null;
+    if (character && this.body) {
+      this.retarget = new Retarget(character, this.body, (joint) => this.rest.get(joint)!);
+      this.stand.add(character.object);
+    }
+    this.model.root.visible = !this.retarget;
+    this.setLook(this.look);
+  }
+
   /** Switches a motion-only file between its default body and its bare skeleton. */
   setLook(look: Look): void {
-    if (!this.model.bonesOnly) return;
-    if (this.mannequin) this.mannequin.object.visible = look !== 'Bones';
+    this.look = look;
+    if (!this.model.bonesOnly) return this.pose(this.now);
+    if (this.mannequin) this.mannequin.object.visible = look !== 'Bones' && !this.retarget;
     this.showBones(false);
+    if (this.retarget) return this.pose(this.now);
     if (!this.mannequin || look !== 'Character') this.showBones(true, !!this.mannequin && look === 'Both');
   }
 
@@ -145,19 +184,22 @@ export class Rig {
       object.position.set(-p.x, 0, -p.z);
       object.updateMatrixWorld(true);
     }
+    this.retarget?.update(this.stand);
     this.bones?.update();
   }
 
   /** The space the model takes up over the whole clip, not counting its rise, so the camera never loses it. */
   bounds(): Box3 {
-    const { duration, joints } = this;
+    const { duration, character } = this;
+    const joints = character?.joints ?? this.joints;
     const box = this.poseBounds();
     if (!duration || !joints.length) return box;
     // Measuring a mesh means moving every vertex. So measure how far it sticks out from its
     // joints once, and then only follow the joints.
     const margin = new Vector3();
-    if (!this.model.bonesOnly) {
-      const bare = this.jointBounds();
+    const meshes = !!character || !this.model.bonesOnly;
+    if (meshes) {
+      const bare = jointBounds(joints);
       margin.max(bare.min.clone().sub(box.min)).max(box.max.clone().sub(bare.max));
     }
     const now = this.now;
@@ -165,7 +207,7 @@ export class Rig {
     for (let i = 0; i < SAMPLES; i++) {
       this.pose(this.moment(i / (SAMPLES - 1)));
       const { rise } = this;
-      const pose = this.model.bonesOnly ? this.poseBounds() : this.jointBounds().expandByVector(margin);
+      const pose = meshes ? jointBounds(joints).expandByVector(margin) : this.poseBounds();
       whole.union(pose.translate(this.p.set(0, -rise, 0)));
     }
     this.pose(now);
@@ -174,22 +216,12 @@ export class Rig {
 
   /** The space the model takes up right now. */
   poseBounds(): Box3 {
+    if (this.character) return meshBounds(this.character.root);
     if (this.model.bonesOnly) {
-      const box = this.jointBounds();
+      const box = jointBounds(this.joints);
       return this.mannequin?.reach(box) ?? box;
     }
-    let shapes = false;
-    this.model.root.traverse((o) => {
-      // three measures a skinned mesh once and keeps the answer, even after it has moved.
-      if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).computeBoundingBox();
-      shapes ||= !!(o as Mesh).morphTargetInfluences?.length;
-    });
-    // For a face with blend shapes the quick measurement covers every possible expression at once.
-    return new Box3().setFromObject(this.model.root, shapes);
-  }
-
-  private jointBounds(): Box3 {
-    return new Box3().setFromPoints(this.joints.map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
+    return meshBounds(this.model.root);
   }
 
   /** A time in the clip from 0 to 1. Mocap often opens with one stray frame of a T-pose elsewhere, so skip that. */
@@ -198,7 +230,10 @@ export class Rig {
     return first + (this.duration - first) * fraction;
   }
 
+  /** Lets go of the character, which can play another file's clips next. */
   dispose(): void {
+    this.retarget?.detach();
+    this.retarget = null;
     this.bones?.dispose();
     this.mannequin?.dispose();
     this.mixer.stopAllAction();
@@ -249,7 +284,7 @@ export class Rig {
     if (!moving.length) return;
 
     this.sample(this.moment(0));
-    const height = this.jointBounds().getSize(new Vector3()).length();
+    const height = jointBounds(this.joints).getSize(new Vector3()).length();
     this.findRise(moving.find(({ node }) => HIPS.test(jointName(node)))?.node, height);
     const steps = Math.min(MAX_STEPS, Math.max(SAMPLES, Math.ceil(clip.duration / STEP_SECONDS)));
     for (const { node } of moving.slice(0, 4)) {
@@ -266,6 +301,21 @@ export class Rig {
       return;
     }
   }
+}
+
+function jointBounds(joints: Object3D[]): Box3 {
+  return new Box3().setFromPoints(joints.map((j) => new Vector3().setFromMatrixPosition(j.matrixWorld)));
+}
+
+function meshBounds(root: Object3D): Box3 {
+  let shapes = false;
+  root.traverse((o) => {
+    // three measures a skinned mesh once and keeps the answer, even after it has moved.
+    if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).computeBoundingBox();
+    shapes ||= !!(o as Mesh).morphTargetInfluences?.length;
+  });
+  // For a face with blend shapes the quick measurement covers every possible expression at once.
+  return new Box3().setFromObject(root, shapes);
 }
 
 /** Averages each point with its neighbours. The window narrows towards the ends, so a straight walk stays exact. */

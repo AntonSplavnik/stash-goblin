@@ -5,9 +5,11 @@ import { choice, h, number, plural, remembered, toggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
 import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
+import { Cast } from './cast.ts';
 import { firstClip, isStill } from './clips.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
 import { Paint } from './paint.ts';
+import type { Character } from './retarget.ts';
 import { type Look, LOOKS, Rig } from './rig.ts';
 import { Stage } from './stage.ts';
 import { assetUrl } from '../../shared/formats.ts';
@@ -24,6 +26,10 @@ const showGrid = remembered('showGrid', true);
 const speedSetting = remembered('speed', 1);
 const loopSetting = remembered('loopAnimation', true);
 const lookSetting = remembered<Look>('look', 'Character');
+/** Your own characters, by asset id, and the one animations play on. Zero means the file's own body. */
+const castSetting = remembered<number[]>('characters', []);
+const playOnSetting = remembered<number>('playOn', 0);
+const OWN_BODY = 'own';
 
 /** Orbit, zoom and pan around a model, and play its animations. */
 export class ModelView implements View {
@@ -43,6 +49,11 @@ export class ModelView implements View {
   private player: Transport;
   private clips = h('div', { class: 'clips', role: 'group', aria: { label: 'Animations' } });
   private rig: Rig | null = null;
+  private cast: Cast;
+  /** Your characters that are still in the library, for the Show as menu. */
+  private characters: Asset[] = [];
+  /** A character that failed to load is only reported once. */
+  private failed = new Set<number>();
   private shading: Shading = 'Textured';
   private originals = new Map<Mesh, Material | Material[]>();
   private clay = clayMaterial();
@@ -55,6 +66,7 @@ export class ModelView implements View {
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
+    this.cast = new Cast(renderer);
     this.stage = new Stage(renderer);
     this.controls = new OrbitControls(this.stage.camera, renderer.domElement);
     this.controls.enableDamping = true;
@@ -94,7 +106,10 @@ export class ModelView implements View {
   }
 
   async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
-    const model = await loadModel(assetUrl(asset.path), asset.ext, this.renderer);
+    // Your character loads alongside, so the file never shows up on the wrong body first.
+    const actor = asset.anim ? this.actor(asset) : Promise.resolve(null);
+    const [model] = await Promise.all([loadModel(assetUrl(asset.path), asset.ext, this.renderer), this.listCharacters()]);
+    const character = await actor;
     if (!current()) {
       disposeModel(model.root);
       return null;
@@ -118,6 +133,8 @@ export class ModelView implements View {
     }
     rig.holdInPlace(keepInPlace.get());
     rig.addTo(this.stage.holder);
+    if (character && rig.canRetarget) rig.setCharacter(character);
+    this.cast.keep(playOnSetting.get());
     this.shade();
 
     const { clips } = model;
@@ -133,7 +150,7 @@ export class ModelView implements View {
     else this.frame();
     this.controls.enabled = true;
     this.buildTools();
-    if (painting && !model.bonesOnly) this.openPainter();
+    if (painting && !model.bonesOnly && !rig.character) this.openPainter();
 
     const list: string[] = [];
     if (!model.bonesOnly) {
@@ -325,6 +342,83 @@ export class ModelView implements View {
     this.dirty = true;
   }
 
+  /** The character the user wants animations played on, loaded and ready. Null for the file's own body. */
+  private async actor(asset: Asset): Promise<Character | null> {
+    const id = playOnSetting.get();
+    if (!id || id === asset.id || !castSetting.get().includes(id)) return null;
+    const [who] = await window.stash.assets([id]);
+    if (!who) return null;
+    try {
+      const character = await this.cast.load(who);
+      if (!character) throw new Error('no body found');
+      return character;
+    } catch (e) {
+      console.warn('Could not load the character', who.path, e);
+      if (!this.failed.has(id)) toast(`Couldn’t load “${who.name}”, so this plays on the file’s own body`);
+      this.failed.add(id);
+      return null;
+    }
+  }
+
+  /** Your characters that are still in the library. Ones that were taken out are forgotten. */
+  private async listCharacters(): Promise<void> {
+    const ids = castSetting.get();
+    this.characters = ids.length ? await window.stash.assets(ids) : [];
+    if (this.characters.length === ids.length) return;
+    castSetting.set(this.characters.map((a) => a.id));
+    if (!castSetting.get().includes(playOnSetting.get())) playOnSetting.set(0);
+  }
+
+  /** Who acts out the clips: the file's own body, its skeleton, or one of your characters. */
+  private bodyMenu(rig: Rig): HTMLElement {
+    const select = h('select', { title: 'Who plays the animation', aria: { label: 'Show as' } });
+    const own: [string, string][] = rig.mannequin
+      ? [['Character', 'Mannequin'], ['Bones', 'Bones'], ['Both', 'Mannequin and bones']]
+      : [[OWN_BODY, rig.model.bonesOnly ? 'Bones' : 'Its own model']];
+    const chosen = rig.character ? String(playOnSetting.get()) : rig.mannequin ? lookSetting.get() : OWN_BODY;
+    for (const [value, label] of own) select.append(h('option', { value, selected: value === chosen }, label));
+    const mine = h('optgroup', { label: 'Your characters' });
+    for (const a of this.characters) {
+      if (a.id !== this.asset?.id) mine.append(h('option', { value: String(a.id), selected: String(a.id) === chosen }, a.name.replace(/\.[^.]+$/, '')));
+    }
+    if (!mine.children.length) mine.append(h('option', { disabled: true }, 'Open a character, press “Use for animations”'));
+    select.append(mine);
+    select.onchange = () => void this.playOn(select.value);
+    return h('label', { class: 'picker' }, 'Show as', select);
+  }
+
+  private async playOn(value: string): Promise<void> {
+    const { rig, asset } = this;
+    if (!rig || !asset) return;
+    const id = Number(value) || 0;
+    playOnSetting.set(id);
+    const character = id ? await this.actor(asset) : null;
+    if (this.rig !== rig) return;
+    if (!id && value !== OWN_BODY) lookSetting.set(value as Look);
+    // Clay and wireframe were put on whichever body was showing, so take them off first.
+    this.restore();
+    this.closePainter();
+    rig.setCharacter(character);
+    rig.setLook(lookSetting.get());
+    this.cast.keep(playOnSetting.get());
+    this.shade();
+    this.frame();
+    this.buildTools();
+  }
+
+  /** Marks this model as one of your characters, which animations then play on. */
+  private adopt(on: boolean): void {
+    const { asset } = this;
+    if (!asset) return;
+    const name = asset.name.replace(/\.[^.]+$/, '');
+    const ids = castSetting.get().filter((id) => id !== asset.id);
+    castSetting.set(on ? [...ids, asset.id] : ids);
+    if (on) playOnSetting.set(asset.id);
+    else if (playOnSetting.get() === asset.id) playOnSetting.set(0);
+    this.listCharacters();
+    toast(on ? `Animations now play on “${name}”. Change it under any animation, in Show as.` : `“${name}” no longer plays animations`);
+  }
+
   private play(index: number): void {
     if (!this.rig) return;
     this.rig.play(index);
@@ -354,12 +448,17 @@ export class ModelView implements View {
         }));
       }
     }
-    if (rig.mannequin) {
+    if (rig.canRetarget && (rig.mannequin || this.characters.some((a) => a.id !== this.asset?.id))) {
+      tools.push(this.bodyMenu(rig));
+    } else if (rig.mannequin) {
       tools.push(choice('Show as', LOOKS, lookSetting.get(), (look) => {
         lookSetting.set(look);
         rig.setLook(look);
         this.dirty = true;
       }));
+    }
+    if (rig.isCharacter && this.asset) {
+      tools.push(toggle('Use for animations', 'Play the animations you open on this character', castSetting.get().includes(this.asset.id), (on) => this.adopt(on)));
     }
     if (rig.travels) {
       tools.push(toggle('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {
@@ -392,7 +491,7 @@ export class ModelView implements View {
       all.onclick = () => this.spread('turn');
       tools.push(all);
     }
-    if (!rig.model.bonesOnly) {
+    if (!rig.model.bonesOnly && !rig.character) {
       tools.push(toggle('Textures', 'Put images on a model that came without them', this.painter.isOpen, (on) => (on ? this.openPainter() : this.closePainter())));
     }
     const reset = h('button', { class: 'toggle', title: 'Fit the whole model in view (F)' }, 'Reset view');
@@ -405,12 +504,14 @@ export class ModelView implements View {
     this.restore();
     if (this.shading !== 'Textured') {
       const replacement = this.shading === 'Clay' ? this.clay : this.wire;
-      this.rig?.model.root.traverse((o: Object3D) => {
-        const mesh = o as Mesh;
-        if (!mesh.isMesh) return;
-        this.originals.set(mesh, mesh.material);
-        mesh.material = replacement;
-      });
+      for (const root of [this.rig?.model.root, this.rig?.character?.root]) {
+        root?.traverse((o: Object3D) => {
+          const mesh = o as Mesh;
+          if (!mesh.isMesh) return;
+          this.originals.set(mesh, mesh.material);
+          mesh.material = replacement;
+        });
+      }
     }
     this.dirty = true;
   }
