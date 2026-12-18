@@ -1,13 +1,14 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { type Dirent, type FSWatcher, watch } from 'node:fs';
+import { type Dirent, type FSWatcher, type BigIntStats, watch } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { extOf, KIND_BY_EXT, PICTURE_ONLY, TEXTURE_EXTS } from '../shared/formats.ts';
 import {
   type Asset, type Category, type Folder, isPlain, type Kind, type Look, type LookPart, PLAIN_LOOK, type Query, type QueryResult, type Root,
-  type Sort, type SpreadResult,
+  type Sort, type SpreadResult, THUMB_READY,
 } from '../shared/types.ts';
 import { sniffModel } from './sniff.ts';
 
@@ -15,6 +16,9 @@ import { sniffModel } from './sniff.ts';
 const THUMB_VERSION = 4;
 const SCAN_PARALLEL = 24;
 const WATCH_DELAY_MS = 800;
+/** How many of a lost folder's files to look for when deciding whether another folder is the same one. */
+const SAMPLE = 12;
+const IN_TRASH = /\/\.Trash(es)?(\/|$)/;
 
 const SKIP_NAMES = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information', '__MACOSX', 'DerivedDataCache']);
 /** Caches that game engines generate. They're full of files that only look like assets. */
@@ -41,14 +45,22 @@ const ORDER: Record<Sort, (a: Row, b: Row) => number> = {
  * copy answers queries. It never writes to the folders it indexes.
  *
  * Events: `changed` when the contents change, `removed` with the thumbnail keys
- * that are no longer needed.
+ * that are no longer needed, `moved` with [old, new] thumbnail keys of files whose
+ * folder moved, and `relocated` with the old and new path of a library folder.
  */
 export class Library extends EventEmitter {
   private db: DatabaseSync;
   private rows = new Map<number, Row>();
   private byPath = new Map<string, Row>();
   private rootPaths: string[] = [];
+  /** Folders on a drive that isn't connected. Their files stay listed. */
   private offline = new Set<string>();
+  /** Folders that were moved, renamed or deleted, and couldn't be found again. Their files are hidden. */
+  private missing = new Set<string>();
+  /** Which folder on disk each library folder is, so it can be found after a move. */
+  private identity = new Map<string, { dev: string; ino: string }>();
+  private checking: Promise<void> | null = null;
+  private volumes: string;
   private scanning = new Map<string, Promise<void>>();
   private watchers = new Map<string, FSWatcher>();
   private skipped = new Set<string>();
@@ -63,13 +75,15 @@ export class Library extends EventEmitter {
   /** True if this version draws thumbnails differently, so the saved ones should be thrown away. */
   readonly thumbsOutdated: boolean;
 
-  constructor(file: string) {
+  /** `volumes` is where drives are mounted. Tests change it to pretend to unplug one. */
+  constructor(file: string, { volumes = '/Volumes' } = {}) {
     super();
+    this.volumes = volumes;
     this.db = new DatabaseSync(file);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
-      CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY, dev TEXT, ino TEXT);
       CREATE TABLE IF NOT EXISTS assets (
         id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, mtime REAL NOT NULL,
         mesh INTEGER NOT NULL, anim INTEGER NOT NULL, thumb INTEGER NOT NULL, info TEXT NOT NULL
@@ -78,7 +92,13 @@ export class Library extends EventEmitter {
     `);
     this.thumbsOutdated = this.db.prepare('PRAGMA user_version').get()?.user_version !== THUMB_VERSION;
     if (this.thumbsOutdated) this.db.exec(`UPDATE assets SET thumb = 0, info = ''; PRAGMA user_version = ${THUMB_VERSION}`);
-    this.rootPaths = this.db.prepare('SELECT path FROM roots ORDER BY rowid').all().map((r) => r.path as string);
+    if (!this.db.prepare('PRAGMA table_info(roots)').all().some((c) => c.name === 'dev')) {
+      this.db.exec('ALTER TABLE roots ADD COLUMN dev TEXT; ALTER TABLE roots ADD COLUMN ino TEXT');
+    }
+    for (const r of this.db.prepare('SELECT path, dev, ino FROM roots ORDER BY rowid').all()) {
+      this.rootPaths.push(r.path as string);
+      if (r.dev && r.ino) this.identity.set(r.path as string, { dev: r.dev as string, ino: r.ino as string });
+    }
     for (const r of this.db.prepare('SELECT * FROM looks').all()) this.looks.set(r.path as string, JSON.parse(r.look as string));
     for (const r of this.db.prepare('SELECT * FROM assets').all()) {
       const row = this.makeRow(r.id as number, r.path as string, r.size as number, r.mtime as number, !!r.mesh, !!r.anim);
@@ -103,6 +123,7 @@ export class Library extends EventEmitter {
     return this.rootPaths.map((path) => ({
       ...this.folder(path),
       offline: this.offline.has(path),
+      missing: this.missing.has(path),
       scanning: this.scanning.has(path),
     }));
   }
@@ -122,8 +143,84 @@ export class Library extends EventEmitter {
     this.watchers.get(path)?.close();
     this.watchers.delete(path);
     this.offline.delete(path);
+    this.missing.delete(path);
+    this.identity.delete(path);
     this.drop([...this.rows.values()].filter((r) => under(r.path, path) && !this.owns(r.path)));
     this.touch();
+  }
+
+  /**
+   * Points a library folder at its new place. Everything known about its files moves along:
+   * their looks, and their thumbnails, so nothing has to be drawn again.
+   */
+  async relocate(from: string, to: string): Promise<void> {
+    if (!this.rootPaths.includes(from) || from === to) return;
+    this.beforeSpread = [];
+    const owner = this.rootPaths.find((r) => r !== from && under(to, r));
+    if (owner) {
+      // It went into another library folder, which covers its files from now on.
+      this.moveLooks(from, to);
+      this.removeRoot(from);
+      this.emit('relocated', from, to);
+      await this.refresh(to);
+      this.writeLooks([...this.rows.values()].filter((r) => under(r.path, to)).map((r) => [r, this.looks.get(r.path) ?? null]));
+      return;
+    }
+    const moved = (path: string) => (under(path, from) ? to + path.slice(from.length) : path);
+    // Library folders inside this one went with it.
+    const roots = this.rootPaths.filter((r) => under(r, from));
+    const rows = [...this.rows.values()].filter((r) => under(r.path, from));
+    this.transaction(() => {
+      const setRoot = this.db.prepare('UPDATE roots SET path = ? WHERE path = ?');
+      for (const r of roots) setRoot.run(moved(r), r);
+      const setPath = this.db.prepare('UPDATE assets SET path = ? WHERE id = ?');
+      for (const r of rows) setPath.run(moved(r.path), r.id);
+    });
+    for (const r of roots) {
+      this.unwatch(r);
+      this.offline.delete(r);
+      this.missing.delete(r);
+      const id = this.identity.get(r);
+      this.identity.delete(r);
+      if (id) this.identity.set(moved(r), id);
+    }
+    this.rootPaths = this.rootPaths.map(moved);
+    this.skipped = new Set([...this.skipped].map(moved));
+    for (const r of rows) this.byPath.delete(r.path);
+    // Looks first, since the new rows and their thumbnail keys are made from them.
+    this.moveLooks(from, to);
+    const keys = this.rebuild(rows.map((r) => [r, moved(r.path)]));
+    this.forget();
+    this.emit('moved', keys);
+    this.emit('relocated', from, to);
+    this.touch();
+    await this.scan(to);
+  }
+
+  /**
+   * Notices library folders that went away or came back while nothing was watching them,
+   * such as a drive being plugged in. Cheap enough to run every few seconds.
+   */
+  check(): Promise<void> {
+    this.checking ??= (async () => {
+      for (const root of [...this.rootPaths]) {
+        if (this.scanning.has(root)) continue;
+        const there = !!(await lstat(root).catch(() => null))?.isDirectory();
+        const away = this.offline.has(root) || this.missing.has(root);
+        // A drive that's back may not have the folder where it was any more.
+        const driveBack = !there && this.offline.has(root) && (await this.driveIsThere(root));
+        if (there === away || driveBack) await this.scan(root);
+      }
+    })().finally(() => (this.checking = null));
+    return this.checking;
+  }
+
+  /** False while a file's library folder is unplugged or missing. */
+  reachable(path: string): boolean {
+    for (const away of [this.offline, this.missing]) {
+      for (const root of away) if (under(path, root)) return false;
+    }
+    return true;
   }
 
   async scanAll(): Promise<void> {
@@ -156,8 +253,10 @@ export class Library extends EventEmitter {
     const extCounts = new Map<string, number>();
     const counts: Record<Category, number> = { all: 0, model: 0, animation: 0, texture: 0, audio: 0 };
     const ids: number[] = [];
+    const hidden = [...this.missing];
     for (const row of this.inOrder(q.sort)) {
       if (q.folder && !under(row.path, q.folder)) continue;
+      if (hidden.length && hidden.some((m) => under(row.path, m))) continue;
       if (!words.every((w) => row.hay.includes(w))) continue;
       counts.all++;
       if (row.kind !== 'model') counts[row.kind]++;
@@ -330,18 +429,125 @@ export class Library extends EventEmitter {
   }
 
   private async scanRoot(root: string): Promise<void> {
-    const stat = await lstat(root).catch(() => null);
-    if (!stat?.isDirectory()) {
-      // Keep what we know about a drive that's unplugged.
-      this.offline.add(root);
-      this.watchers.get(root)?.close();
-      this.watchers.delete(root);
-      return;
-    }
+    // It may have moved somewhere else since this scan was asked for.
+    if (!this.rootPaths.includes(root)) return;
+    const stat = await lstat(root, { bigint: true }).catch(() => null);
+    if (!stat?.isDirectory()) return this.lost(root);
     this.offline.delete(root);
+    this.missing.delete(root);
+    this.remember(root, stat);
     // Watch first, so a change made during the scan isn't lost.
     this.watch(root);
     await this.walk(root);
+  }
+
+  /** A library folder isn't where it was. Its drive may be unplugged, or it was moved, renamed or deleted. */
+  private async lost(root: string): Promise<void> {
+    this.unwatch(root);
+    if (!(await this.driveIsThere(root))) {
+      // Keep what we know about a drive that's unplugged.
+      this.missing.delete(root);
+      this.offline.add(root);
+      return;
+    }
+    const found = await this.search(root);
+    if (found && this.rootPaths.includes(root)) return this.relocate(root, found);
+    this.offline.delete(root);
+    this.missing.add(root);
+  }
+
+  /** Where a lost library folder went, if it was moved or renamed rather than deleted. */
+  private async search(root: string): Promise<string | null> {
+    const files = [...this.rows.values()].filter((r) => under(r.path, root));
+    const every = Math.max(1, Math.floor(files.length / SAMPLE));
+    const known = files.filter((_, i) => i % every === 0).slice(0, SAMPLE).map((r) => r.path.slice(root.length));
+    /** How many of the files it had are in this folder, at the same place. */
+    const score = async (dir: string) => {
+      let hits = 0;
+      for (const rest of known) if ((await lstat(dir + rest).catch(() => null))?.isFile()) hits++;
+      return hits;
+    };
+    const enough = (hits: number) => hits * 2 >= known.length;
+
+    // On the same disk, macOS can find a folder by its id wherever it went. The id may belong to
+    // something else on a drive that was plugged in again, so the files have to agree too.
+    const id = this.identity.get(root);
+    const there = id && (await pathOfFolder(id.dev, id.ino));
+    if (there && there !== root && !IN_TRASH.test(there) && enough(await score(there))) return there;
+
+    // A renamed folder sits next to where it was.
+    if (!known.length) return null;
+    const parent = dirname(root);
+    const entries = await readdir(parent, { withFileTypes: true }).catch(() => []);
+    let best: string | null = null;
+    let bestHits = 0;
+    for (const entry of entries) {
+      const dir = join(parent, entry.name);
+      if (!entry.isDirectory() || entry.name.startsWith('.') || this.rootPaths.includes(dir)) continue;
+      const hits = await score(dir);
+      if (hits > bestHits) [best, bestHits] = [dir, hits];
+    }
+    return best && enough(bestHits) ? best : null;
+  }
+
+  /** Paths under /Volumes are on a drive that can be unplugged. Everything else is on the Mac itself. */
+  private async driveIsThere(path: string): Promise<boolean> {
+    const prefix = this.volumes + sep;
+    if (!path.startsWith(prefix)) return true;
+    const drive = join(this.volumes, path.slice(prefix.length).split(sep)[0]);
+    return !!(await lstat(drive).catch(() => null));
+  }
+
+  private remember(root: string, stat: BigIntStats): void {
+    const id = { dev: String(stat.dev), ino: String(stat.ino) };
+    const old = this.identity.get(root);
+    if (old?.dev === id.dev && old.ino === id.ino) return;
+    this.identity.set(root, id);
+    this.db.prepare('UPDATE roots SET dev = ?, ino = ? WHERE path = ?').run(id.dev, id.ino, root);
+  }
+
+  /** Makes new rows for files at new paths, keeping their ids and thumbnails. Returns [old, new] thumbnail keys. */
+  private rebuild(moves: [Row, string][]): [string, string][] {
+    const keys: [string, string][] = [];
+    for (const [old, path] of moves) {
+      const row = this.makeRow(old.id, path, old.size, old.mtime, old.mesh, old.anim);
+      if (!row) continue;
+      row.thumb = old.thumb;
+      row.info = old.info;
+      this.rows.set(row.id, row);
+      this.byPath.set(row.path, row);
+      if (old.thumb === THUMB_READY && old.key !== row.key) keys.push([old.key, row.key]);
+    }
+    return keys;
+  }
+
+  /** Looks are kept by path, and so are the images they put on models. */
+  private moveLooks(from: string, to: string): void {
+    const moved = (path: string) => (under(path, from) ? to + path.slice(from.length) : path);
+    const changes: [string, string, Look][] = [];
+    for (const [path, look] of this.looks) {
+      const paint = Object.fromEntries(Object.entries(look.paint).map(([part, image]) => [part, moved(image)]));
+      if (moved(path) !== path || JSON.stringify(paint) !== JSON.stringify(look.paint)) changes.push([path, moved(path), { ...look, paint }]);
+    }
+    if (!changes.length) return;
+    const forget = this.db.prepare('DELETE FROM looks WHERE path = ?');
+    const save = this.db.prepare('INSERT OR REPLACE INTO looks (path, look) VALUES (?, ?)');
+    this.transaction(() => {
+      for (const [path] of changes) {
+        forget.run(path);
+        this.looks.delete(path);
+      }
+      for (const [, path, look] of changes) {
+        save.run(path, JSON.stringify(look));
+        this.looks.set(path, look);
+      }
+    });
+    // Models elsewhere may wear an image from the folder that moved.
+    const outside = changes.flatMap(([, path, look]) => {
+      const row = this.byPath.get(path);
+      return row && JSON.stringify(row.look) !== JSON.stringify(look) ? [row] : [];
+    });
+    if (outside.length) this.emit('moved', this.rebuild(outside.map((r) => [r, r.path])));
   }
 
   private async walk(top: string): Promise<void> {
@@ -511,6 +717,11 @@ export class Library extends EventEmitter {
     }
   }
 
+  private unwatch(root: string): void {
+    this.watchers.get(root)?.close();
+    this.watchers.delete(root);
+  }
+
   private isSkipped(root: string, file: string): boolean {
     let path = root;
     for (const part of file.split(sep)) {
@@ -523,9 +734,9 @@ export class Library extends EventEmitter {
   private async refresh(path: string): Promise<void> {
     const stat = await lstat(path).catch(() => null);
     if (!stat) {
-      // If the whole library folder is gone, its drive was probably unplugged.
+      // If the whole library folder is gone, find out whether it moved or its drive was unplugged.
       const root = this.rootPaths.find((r) => under(path, r));
-      if (root && !(await lstat(root).catch(() => null))) this.offline.add(root);
+      if (root && !(await lstat(root).catch(() => null))) await this.scan(root);
       else this.drop([...this.rows.values()].filter((r) => under(r.path, path)));
     } else if (stat.isDirectory()) {
       await this.walk(path);
@@ -586,6 +797,19 @@ function samePaint(from: Look, to: Look): Look['paint'] {
   const whole = from.paint['*'];
   if (whole) return { ...to.paint, '*': whole };
   return Object.keys(from.paint).length ? to.paint : {};
+}
+
+/**
+ * macOS can open a folder by its disk and id through /.vol, wherever the folder has moved on that
+ * disk. Starting a process there and asking where it is gives the folder's path now.
+ */
+function pathOfFolder(dev: string, ino: string): Promise<string | null> {
+  if (process.platform !== 'darwin') return Promise.resolve(null);
+  return new Promise((done) => {
+    execFile('/bin/pwd', ['-P'], { cwd: `/.vol/${dev}/${ino}`, timeout: 3000 }, (error, stdout) =>
+      done(error ? null : stdout.replace(/\n$/, '') || null),
+    );
+  });
 }
 
 function thumbKey(path: string, size: number, mtime: number, look: Look | null): string {

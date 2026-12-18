@@ -1,5 +1,7 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
-import type { Asset, Folder, Look, LookPart, Query, QueryResult, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type {
+  Asset, Folder, Look, LookPart, Query, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
+} from '../shared/types.ts';
 
 const listen = <T>(channel: string) => (run: (data: T) => void): void => {
   ipcRenderer.on(channel, (_event: IpcRendererEvent, data: T) => run(data));
@@ -10,6 +12,8 @@ const api = {
   addRoots: (): Promise<void> => ipcRenderer.invoke('add-roots'),
   removeRoot: (path: string): Promise<void> => ipcRenderer.invoke('remove-root', path),
   undoRemoveRoot: (): Promise<void> => ipcRenderer.invoke('undo-remove-root'),
+  /** Asks where a missing folder went. False if nothing was chosen. */
+  locateRoot: (path: string): Promise<boolean> => ipcRenderer.invoke('locate-root', path),
   rescan: (): Promise<void> => ipcRenderer.invoke('rescan'),
   children: (path: string): Promise<Folder[]> => ipcRenderer.invoke('children', path),
   query: (q: Query): Promise<QueryResult> => ipcRenderer.invoke('query', q),
@@ -26,6 +30,7 @@ const api = {
   reveal: (id: number): Promise<void> => ipcRenderer.invoke('reveal', id),
   onChanged: listen<void>('changed'),
   onThumb: listen<ThumbUpdate>('thumb'),
+  onRelocated: listen<Relocated>('relocated'),
 
   // Used by the hidden thumbnail windows.
   onThumbJob: listen<ThumbJob>('thumb:job'),

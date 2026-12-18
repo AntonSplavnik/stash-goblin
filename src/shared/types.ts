@@ -72,9 +72,17 @@ export interface Folder {
 }
 
 export interface Root extends Folder {
-  /** True when the folder can't be reached, e.g. its drive is unplugged. */
+  /** The folder's drive is unplugged. Its files stay listed. */
   offline: boolean;
+  /** The folder was moved, renamed or deleted, and couldn't be found. Its files are hidden. */
+  missing: boolean;
   scanning: boolean;
+}
+
+/** A library folder that was found at a new place. */
+export interface Relocated {
+  from: string;
+  to: string;
 }
 
 export interface ThumbJob {

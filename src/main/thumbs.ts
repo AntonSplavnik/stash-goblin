@@ -99,6 +99,13 @@ export class Thumbnailer extends EventEmitter {
     library.on('removed', (keys: string[]) => {
       for (const key of keys) rm(this.file(key), { force: true }).catch(() => {});
     });
+    // A folder moved. Its pictures are the same, only their names change. One that fails is drawn again when it's asked for.
+    library.on('moved', async (keys: [string, string][]) => {
+      for (const [from, to] of keys) {
+        mkdirSync(join(this.file(to), '..'), { recursive: true });
+        await rename(this.file(from), this.file(to)).catch(() => {});
+      }
+    });
   }
 
   file(key: string): string {
@@ -107,7 +114,11 @@ export class Thumbnailer extends EventEmitter {
   }
 
   want(ids: number[], from: 'panel' | 'grid' = 'grid'): void {
-    this.wanted[from] = ids.filter((id) => this.library.get(id)?.thumb === THUMB_NONE);
+    // A file on an unplugged drive would only fail, and stay failed after the drive is back.
+    this.wanted[from] = ids.filter((id) => {
+      const asset = this.library.get(id);
+      return asset?.thumb === THUMB_NONE && this.library.reachable(asset.path);
+    });
     this.pump(this.models);
     this.pump(this.media);
   }
@@ -130,7 +141,7 @@ export class Thumbnailer extends EventEmitter {
     const list = [this.wanted.panel, this.wanted.grid].find((ids) => ids.some(isMine));
     if (!list) return;
     const asset = this.library.get(list.splice(list.findIndex(isMine), 1)[0]);
-    if (asset?.thumb === THUMB_NONE) {
+    if (asset?.thumb === THUMB_NONE && this.library.reachable(asset.path)) {
       const result: ThumbResult =
         asset.size > MAX_SIZE[asset.kind]
           ? { id: asset.id, image: null, info: 'Large file', error: '' }

@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, nativeImage, session, shell } from 'electron';
-import type { Look, LookPart, Query, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Look, LookPart, Query, Relocated, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
@@ -12,6 +13,8 @@ if (process.env.STASH_GOBLIN_DATA) app.setPath('userData', process.env.STASH_GOB
 
 registerScheme();
 
+/** How often to look for library folders that went away or came back, such as a drive being plugged in. */
+const CHECK_MS = 5000;
 const DEV_URL = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const page = (name: string) => (DEV_URL ? `${DEV_URL}/${name}` : `stash://app/${name}`);
 const webPreferences: Electron.WebPreferences = {
@@ -51,11 +54,15 @@ function start(): void {
   serve(library, thumbs, join(import.meta.dirname, '../renderer'));
 
   library.on('changed', announce);
+  library.on('relocated', (from: string, to: string) => send('relocated', { from, to } satisfies Relocated));
   thumbs.on('ready', (update: ThumbUpdate) => send('thumb', update));
   handle();
   openWindow();
   app.on('activate', () => window ?? openWindow());
   library.scanAll().catch((e) => console.error('Scan failed', e));
+  const check = () => library.check().catch((e) => console.error('Check failed', e));
+  setInterval(check, CHECK_MS).unref();
+  app.on('browser-window-focus', check);
 }
 
 function openWindow(): void {
@@ -123,6 +130,23 @@ function handle(): void {
       properties: ['openDirectory', 'multiSelections'],
     });
     addRoots(filePaths);
+  });
+  // Takes a path, but only one of the library's own folders that can't be found.
+  on('locate-root', async (path: string) => {
+    const root = library.roots().find((r) => r.path === path && r.missing);
+    if (!root || !window) return false;
+    let near = dirname(root.path);
+    while (near !== dirname(near) && !(await lstat(near).catch(() => null))) near = dirname(near);
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: `Where is “${root.name}” now?`,
+      message: `Choose the folder that used to be “${root.path}”`,
+      buttonLabel: 'Use this folder',
+      defaultPath: near,
+      properties: ['openDirectory'],
+    });
+    if (!filePaths[0]) return false;
+    library.relocate(root.path, filePaths[0]).catch((e) => console.error('Could not move', root.path, e));
+    return true;
   });
   let removed = '';
   on('remove-root', (path: string) => {

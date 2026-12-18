@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -8,12 +8,13 @@ import type { Query } from '../src/shared/types.ts';
 
 const ALL: Query = { text: '', category: 'all', exts: [], folder: '', sort: 'folder' };
 
-async function setup(t: TestContext, files: string[]) {
+async function setup(t: TestContext, files: string[], where = 'pack') {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'goblin-')));
-  const root = join(base, 'pack');
-  await mkdir(root);
+  const root = join(base, where);
+  await mkdir(root, { recursive: true });
   for (const f of files) await put(root, f);
-  const library = new Library(join(base, 'library.db'));
+  // Folders under base/Volumes count as being on a drive that can be unplugged.
+  const library = new Library(join(base, 'library.db'), { volumes: join(base, 'Volumes') });
   t.after(async () => {
     try {
       library.close();
@@ -91,13 +92,117 @@ test('a rescan picks up new, changed and deleted files, and remembers the rest',
   assert.notEqual(after.get('change.png')!.key, before.get('change.png')!.key);
 });
 
-test('keeps the index of a folder that has gone offline', async (t) => {
-  const { library, root, names } = await setup(t, ['a.png']);
+test('keeps the index of a folder whose drive is unplugged, and notices it coming back', async (t) => {
+  const { base, library, root, names } = await setup(t, ['a.png'], 'Volumes/Drive/pack');
   await library.addRoot(root);
-  await rename(root, `${root}-unplugged`);
+  const drive = join(base, 'Volumes/Drive');
+  await rename(drive, `${drive}-away`);
   await library.scanAll();
-  assert.equal(library.roots()[0].offline, true);
+  assert.deepEqual([library.roots()[0].offline, library.roots()[0].missing], [true, false]);
   assert.deepEqual(names(), ['a.png']);
+  assert.equal(library.reachable(join(root, 'a.png')), false);
+  await rename(`${drive}-away`, drive);
+  await library.check();
+  assert.deepEqual([library.roots()[0].offline, library.reachable(join(root, 'a.png'))], [false, true]);
+});
+
+test('follows a library folder that was renamed, with its looks and thumbnails', async (t) => {
+  const { base, library, root } = await setup(t, ['soldier.obj', 'skins/camo.png']);
+  await library.addRoot(root);
+  const soldier = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  library.setLook(soldier.id, { turn: 1, flip: false, paint: { '*': join(root, 'skins/camo.png') } });
+  const before = library.get(soldier.id)!;
+  library.setThumb(soldier.id, before.key, 1, '');
+  const moved: [string, string][] = [];
+  const relocated: string[][] = [];
+  library.close();
+
+  // While the app is closed, so only the next scan can notice.
+  const again = new Library(join(base, 'library.db'));
+  t.after(() => again.close());
+  again.on('moved', (keys) => moved.push(...keys));
+  again.on('relocated', (from, to) => relocated.push([from, to]));
+  const renamed = join(base, 'Pack Renamed');
+  await rename(root, renamed);
+  await again.scanAll();
+  assert.deepEqual(again.roots().map((r) => [r.path, r.missing, r.offline]), [[renamed, false, false]]);
+  assert.deepEqual(relocated, [[root, renamed]]);
+  const after = again.get(soldier.id)!;
+  assert.deepEqual([after.path, after.thumb], [join(renamed, 'soldier.obj'), 1]);
+  assert.deepEqual(after.look, { turn: 1, flip: false, paint: { '*': join(renamed, 'skins/camo.png') } });
+  assert.deepEqual(moved, [[before.key, after.key]]);
+  assert.equal(again.query({ ...ALL, text: 'renamed camo' }).ids.length, 1);
+});
+
+test('follows a library folder moved elsewhere while the app watches', async (t) => {
+  const { base, library, root } = await setup(t, ['a.png', 'deep/b.png']);
+  await library.addRoot(root);
+  await mkdir(join(base, 'elsewhere'));
+  await new Promise((r) => setTimeout(r, 300));
+  const moved = join(base, 'elsewhere/pack');
+  await rename(root, moved);
+  await until(() => library.roots()[0].path === moved && !library.roots()[0].scanning);
+  assert.deepEqual(library.assets(library.query(ALL).ids).map((a) => a.path), [join(moved, 'a.png'), join(moved, 'deep/b.png')]);
+});
+
+test('finds a renamed copy next to where the folder was', async (t) => {
+  const { base, library, root } = await setup(t, ['a.png', 'b.png', 'c/d.png']);
+  await library.addRoot(root);
+  // A copy has a new id on disk, so only its contents can tell.
+  await cp(root, join(base, 'pack v2'), { recursive: true });
+  await mkdir(join(base, 'unrelated'));
+  await put(join(base, 'unrelated'), 'a.png');
+  await rm(root, { recursive: true });
+  await library.scanAll();
+  assert.equal(library.roots()[0].path, join(base, 'pack v2'));
+});
+
+test('hides the files of a folder that is gone, and can be pointed at its new place', async (t) => {
+  const { base, library, root, names } = await setup(t, ['a.png', 'b.obj']);
+  await library.addRoot(root);
+  const b = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  library.setLook(b.id, { turn: 2, flip: false, paint: {} });
+  await cp(root, join(base, 'far/away/pack'), { recursive: true });
+  await rm(root, { recursive: true });
+  await library.scanAll();
+  assert.deepEqual([library.roots()[0].missing, library.roots()[0].offline], [true, false]);
+  assert.deepEqual(names(), []);
+  assert.equal(library.reachable(join(root, 'a.png')), false);
+
+  const found = join(base, 'far/away/pack');
+  await library.relocate(root, found);
+  assert.deepEqual(library.roots().map((r) => [r.path, r.missing]), [[found, false]]);
+  assert.equal(library.query(ALL).ids.length, 2);
+  assert.deepEqual(library.get(b.id)?.look, { turn: 2, flip: false, paint: {} });
+});
+
+test('a missing folder that comes back is shown again', async (t) => {
+  const { base, library, root, names } = await setup(t, ['a.png']);
+  await library.addRoot(root);
+  await rename(root, join(base, 'hidden-away'));
+  await rm(join(base, 'hidden-away'), { recursive: true });
+  await library.scanAll();
+  assert.equal(library.roots()[0].missing, true);
+  await put(root, 'a.png');
+  await library.check();
+  assert.equal(library.roots()[0].missing, false);
+  assert.deepEqual(names(), ['a.png']);
+});
+
+test('a folder moved into another library folder is covered by that one', async (t) => {
+  const { base, library, root } = await setup(t, ['a.obj', 'camo.png']);
+  const big = join(base, 'big');
+  await put(big, 'z.png');
+  await library.addRoot(root);
+  await library.addRoot(big);
+  const a = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  library.setLook(a.id, { turn: 1, flip: false, paint: { '*': join(root, 'camo.png') } });
+  await rename(root, join(big, 'pack'));
+  await library.scanAll();
+  await until(() => library.query(ALL).ids.length === 3);
+  assert.deepEqual(library.roots().map((r) => r.path), [big]);
+  const moved = library.assets(library.query({ ...ALL, category: 'model' }).ids)[0];
+  assert.deepEqual(moved.look, { turn: 1, flip: false, paint: { '*': join(big, 'pack/camo.png') } });
 });
 
 test('removing a folder keeps files that another library folder still covers', async (t) => {
