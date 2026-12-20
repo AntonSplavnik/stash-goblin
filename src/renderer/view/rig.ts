@@ -195,19 +195,26 @@ export class Rig {
     const box = this.poseBounds();
     if (!duration || !joints.length) return box;
     // Measuring a mesh means moving every vertex. So measure how far it sticks out from its
-    // joints once, and then only follow the joints.
-    const margin = new Vector3();
+    // joints once, and then only follow the joints. Each side is measured on its own: the floor
+    // goes under the lowest point, and a tank whose only bones are its tracks has nothing below them.
+    const below = new Vector3();
+    const above = new Vector3();
     const meshes = !!character || !this.model.bonesOnly;
     if (meshes) {
       const bare = jointBounds(joints);
-      margin.max(bare.min.clone().sub(box.min)).max(box.max.clone().sub(bare.max));
+      below.max(bare.min.clone().sub(box.min));
+      above.max(box.max.clone().sub(bare.max));
     }
     const now = this.now;
     const whole = new Box3();
     for (let i = 0; i < SAMPLES; i++) {
       this.pose(this.moment(i / (SAMPLES - 1)));
       const { rise } = this;
-      const pose = meshes ? jointBounds(joints).expandByVector(margin) : this.poseBounds();
+      const pose = meshes ? jointBounds(joints) : this.poseBounds();
+      if (meshes) {
+        pose.min.sub(below);
+        pose.max.add(above);
+      }
       whole.union(pose.translate(this.p.set(0, -rise, 0)));
     }
     this.pose(now);
