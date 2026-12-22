@@ -107,7 +107,8 @@ demand through a `dirty` flag.
 Models:
 
 - **`load.ts`** picks the loader, waits for textures, turns Phong/Lambert materials into standard ones and marks
-  animated plain nodes as joints (some mocap has no bones). It throws `EmptyModel` for files with nothing in them.
+  animated plain nodes as joints (some mocap has no bones). `collision.ts` takes out meshes that engines only use for
+  physics, going by their names (Godot's `-colonly`, Unreal's `UCX_`). It throws `EmptyModel` for files with nothing in them.
 - **`rig.ts`** wraps a loaded model. It plays clips with a manual clock (`pose(time)`) and turns the model through an
   inner `stand` group. Its bounds follow the joints across the whole clip, plus a margin measured once from the mesh.
   "In place" applies only to skeletons with hips: it cancels a separate root bone exactly, but removes only a smoothed

@@ -20,6 +20,7 @@ import { TIFFLoader } from 'three/addons/loaders/TIFFLoader.js';
 import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { extOf, PICTURE_ONLY } from '../../shared/formats.ts';
+import { dropCollision } from './collision.ts';
 import { fixFbxIndentation } from './fbxtext.ts';
 import { isJoint } from './joints.ts';
 
@@ -43,6 +44,7 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
   const textures = new TextureTracker();
   const { root, clips } = await parse(url, ext, textures.manager, renderer);
   await textures.settled();
+  dropCollision(root);
 
   let meshes = 0;
   let joints = 0;
