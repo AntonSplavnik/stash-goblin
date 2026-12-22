@@ -22,6 +22,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { extOf, PICTURE_ONLY } from '../../shared/formats.ts';
 import { dropCollision } from './collision.ts';
 import { fixFbxIndentation } from './fbxtext.ts';
+import { applyGodotMaterials } from './godot.ts';
 import { isJoint } from './joints.ts';
 
 export interface LoadedModel {
@@ -45,6 +46,7 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
   const { root, clips } = await parse(url, ext, textures.manager, renderer);
   await textures.settled();
   dropCollision(root);
+  const lost = await applyGodotMaterials(root, url, ext, renderer);
 
   let meshes = 0;
   let joints = 0;
@@ -64,7 +66,7 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
     root,
     clips: clips.filter((c) => c.tracks.length),
     bonesOnly: !meshes,
-    missing: textures.missing,
+    missing: [...textures.missing, ...lost],
   };
 }
 

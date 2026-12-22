@@ -30,6 +30,8 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - Models that came without textures can wear any image from your library: press Choose images under the preview, click
   a part and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
+- Models exported for Godot get the materials Godot would give them, from the `.import` file next to the model and the
+  `.tres` materials it names. Shader materials aren't supported.
 - Stand upright turns a model that was saved lying down, 90° more with each click. Turn whole folder does the same to
   every model in that folder at once, with Undo. Turns and images are kept in the app's own library, per file: the
   model files themselves are never changed.

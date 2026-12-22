@@ -13,7 +13,7 @@ import {
 import { sniffModel } from './sniff.ts';
 
 /** Raise this to redraw every thumbnail after changing how they look. */
-const THUMB_VERSION = 5;
+const THUMB_VERSION = 6;
 const SCAN_PARALLEL = 24;
 const WATCH_DELAY_MS = 800;
 /** How many of a lost folder's files to look for when deciding whether another folder is the same one. */
