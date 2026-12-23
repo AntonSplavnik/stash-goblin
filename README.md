@@ -32,6 +32,11 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
   a part and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
 - Models exported for Godot get the materials Godot would give them, from the `.import` file next to the model and the
   `.tres` materials it names. Shader materials aren't supported.
+- Models with moving pieces can be tried out. Press the hand button over the preview, then click a door, lid, drawer, switch
+  or wheel to work it, or drag it by hand. Interact with, under the preview, lists the pieces and has a slider for each.
+  Objects saved with two states, such as a light that's on or off, switch between them. This works when a piece is an
+  object of its own, named after what it is, with its pivot on the hinge. How far it goes is a guess, because model files
+  don't say. Nothing is saved, and files never change.
 - Stand upright turns a model that was saved lying down, 90° more with each click. Turn whole folder does the same to
   every model in that folder at once, with Undo. Turns and images are kept in the app's own library, per file: the
   model files themselves are never changed.
@@ -63,7 +68,7 @@ button next to Add folders. Its colours are picked in `design/palette-picker.htm
 *A Dictionary of Color Combinations* for each theme. It needs the universal style picker in `../style-picker`.
 
 The preview works like other 3D viewers. The buttons over its top right corner change how it's shown (textured,
-clay or wireframe, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,
+clay or wireframe, the floor grid, bones, moving its pieces, spin, fit in view). Playback sits under it, then settings such as Show as,
 In place and Stand upright, then what's in the file.
 
 Drag a file into Finder, Blender or Unity to use it there. The buttons at the top of the preview open it in its
@@ -79,6 +84,8 @@ default app, show it in Finder or copy its path.
   character around them. To support a rig it doesn't recognise, start with the names in `humanoid.ts`.
 - `src/renderer/view/retarget.ts` plays one skeleton's animation on another, and `view/cast.ts` loads your characters for it.
 - `src/renderer/view/paint.ts` puts chosen images on models, and `ui/painter.ts` is the panel for choosing them.
+- `src/renderer/view/pieces.ts` finds the pieces of a model that move and works out how. To support another kind of piece,
+  add its name there. `view/interact.ts` lets the pointer move them.
 - `src/renderer/ui`: the sidebar, grid and viewer panel.
 - `src/shared`: types and the list of formats. To add a format, list it in `formats.ts` and load it in
   `view/load.ts` (models) or `view/image.ts` (textures).
