@@ -302,7 +302,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 /* Small square buttons that only show an icon. Pressed ones are filled, so on and off differ by more than colour. */
 .tool { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--radius); color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tool:hover { background: var(--hover); color: var(--text); }
-.tool[aria-pressed='true'] { background: var(--select); color: var(--select-ink); }
+.tool[aria-pressed='true'] { background: var(--select); color: var(--select-ink); box-shadow: inset 0 0 0 1px var(--select-line); }
 .menu { position: relative; }
 .menu select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
 .menu:focus-within { outline: 2px solid var(--accent-mark); outline-offset: -1px; }
@@ -321,7 +321,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
   background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--line), 0 6px 20px var(--shadow); }
 .screen > .tools:empty { display: none; }
 .screen > .tools .choice { background: none; padding: 0; }
-.screen > .tools [aria-pressed='true'], .screen > .tools [aria-pressed='true']:hover { background: var(--select); box-shadow: none; }
+.screen > .tools [aria-pressed='true'], .screen > .tools [aria-pressed='true']:hover { background: var(--select); }
 .zoom { min-width: 40px; padding: 0 4px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* Playback, docked under the preview */
