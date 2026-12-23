@@ -8,7 +8,7 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { DDSLoader } from 'three/addons/loaders/DDSLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -98,6 +98,7 @@ async function parse(
     case 'gltf':
     case 'vrm': {
       const gltf = await gltfLoader(manager, renderer).loadAsync(url);
+      hideHidden(gltf);
       return { root: gltf.scene, clips: gltf.animations };
     }
     case 'obj':
@@ -135,6 +136,15 @@ function gltfLoader(manager: LoadingManager, renderer: WebGLRenderer): GLTFLoade
   draco ??= new DRACOLoader();
   ktx2 ??= new KTX2Loader().detectSupport(renderer);
   return new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+}
+
+/** A file can hold both states of an object, such as a chain and the same chain cut, with one hidden. three's loader draws both. */
+function hideHidden({ scene, parser }: GLTF): void {
+  const nodes: { extensions?: { KHR_node_visibility?: { visible?: boolean } } }[] = parser.json.nodes ?? [];
+  scene.traverse((o) => {
+    const index = parser.associations.get(o)?.nodes;
+    if (index !== undefined && nodes[index]?.extensions?.KHR_node_visibility?.visible === false) o.visible = false;
+  });
 }
 
 async function loadObj(url: string, manager: LoadingManager): Promise<Group> {
