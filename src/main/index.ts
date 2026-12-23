@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, type Rectangle, screen, session, shell } from 'electron';
 import type { Appearance, Look, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { APPEARANCES, THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
@@ -49,13 +49,21 @@ app.on('will-quit', () => library?.close());
 const ground = () => (nativeTheme.shouldUseDarkColors ? '#131313' : '#fcfcfc');
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 
-function readSettings(): { appearance?: Appearance } {
+interface Settings {
+  appearance?: Appearance;
+  /** Where the window was when it last closed. */
+  window?: Rectangle & { maximized: boolean };
+}
+
+function readSettings(): Settings {
   try {
     return JSON.parse(readFileSync(settingsFile(), 'utf8'));
   } catch {
     return {};
   }
 }
+
+const saveSettings = (change: Settings) => writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...change }));
 
 const theme = (): Theme => ({ appearance: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors });
 
@@ -66,7 +74,7 @@ const theme = (): Theme => ({ appearance: nativeTheme.themeSource, dark: nativeT
 function setAppearance(appearance: Appearance, save = true): void {
   if (!APPEARANCES.includes(appearance)) return;
   nativeTheme.themeSource = appearance;
-  if (save) writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), appearance }));
+  if (save) saveSettings({ appearance });
   buildMenu();
   send('theme', theme());
 }
@@ -122,10 +130,23 @@ function start(): void {
   app.on('browser-window-focus', check);
 }
 
+/** Where the window was last time. Null if that's on a display that's gone, or was never saved. */
+function lastPlace(): Settings['window'] | null {
+  const place = readSettings().window;
+  if (!place || ![place.x, place.y, place.width, place.height].every(Number.isFinite)) return null;
+  // Enough of the top edge has to be on a screen to take hold of the window.
+  const seen = screen.getAllDisplays().some(({ workArea: area }) =>
+    Math.min(place.x + place.width, area.x + area.width) - Math.max(place.x, area.x) >= 200 &&
+    place.y >= area.y - 1 && place.y <= area.y + area.height - 60);
+  return seen ? place : null;
+}
+
 function openWindow(): void {
+  const place = lastPlace();
   window = new BrowserWindow({
-    width: 1480,
-    height: 920,
+    width: place?.width ?? 1480,
+    height: place?.height ?? 920,
+    ...(place && { x: place.x, y: place.y }),
     minWidth: 900,
     minHeight: 560,
     show: false,
@@ -136,7 +157,9 @@ function openWindow(): void {
     // The page needs to know before it first draws, so it doesn't flash the other colours.
     webPreferences: { ...webPreferences, additionalArguments: [`--stash-dark=${nativeTheme.shouldUseDarkColors}`] },
   });
+  if (place?.maximized) window.maximize();
   window.once('ready-to-show', () => window?.show());
+  window.on('close', () => window && saveSettings({ window: { ...window.getNormalBounds(), maximized: window.isMaximized() } }));
   window.on('closed', () => {
     window = null;
     thumbs.want([]);

@@ -1,5 +1,5 @@
 import { type Appearance, type Category, type Folder, type QueryResult, type Root } from '../../shared/types.ts';
-import { h, icon, type IconName, inside, number } from './dom.ts';
+import { h, icon, type IconName, inside, number, remembered } from './dom.ts';
 import { helpButton } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -11,21 +11,25 @@ const CATEGORIES: [Category, string, IconName][] = [
   ['audio', 'Sounds', 'audio'],
 ];
 
+const openFolders = remembered<string[]>('openFolders', []);
+
 /** The left column: asset types on top, the folder tree below. */
 export class Sidebar {
   onCategory: (category: Category) => void = () => {};
   onFolder: (path: string) => void = () => {};
   private categories = new Map<Category, { button: HTMLButtonElement; count: HTMLElement }>();
   private tree = h('div', { class: 'tree', role: 'tree', aria: { label: 'Library folders' } });
-  private open = new Set<string>();
-  private folder = '';
+  private open = new Set<string>(openFolders.get());
+  private folder: string;
   private drawing = 0;
 
-  constructor(parent: HTMLElement) {
+  /** Starts with a type and a folder chosen, without reporting them. */
+  constructor(parent: HTMLElement, chosen: Category, folder: string) {
+    this.folder = folder;
     const nav = h('nav', { aria: { label: 'Asset types' } });
     for (const [category, label, name] of CATEGORIES) {
       const count = h('span', { class: 'count' });
-      const button = h('button', { class: 'row', aria: { pressed: String(category === 'all') } }, icon(name), h('span', { class: 'label' }, label), count);
+      const button = h('button', { class: 'row', aria: { pressed: String(category === chosen) } }, icon(name), h('span', { class: 'label' }, label), count);
       button.dataset.kind = category;
       button.onclick = () => this.setCategory(category);
       this.categories.set(category, { button, count });
@@ -114,6 +118,7 @@ export class Sidebar {
     const flip = async (open: boolean) => {
       if (open) this.open.add(folder.path);
       else this.open.delete(folder.path);
+      openFolders.set([...this.open]);
       this.refresh(await window.stash.roots());
     };
     arrow.onclick = (e) => {

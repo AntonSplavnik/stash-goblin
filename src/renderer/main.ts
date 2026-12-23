@@ -23,10 +23,15 @@ if (cardSize.get() < SMALLEST_CARD) cardSize.set(128);
 const sortSetting = remembered<Sort>('sort', 'folder');
 const viewerWidth = remembered('viewerWidth', 0.42);
 
-const query: Query = { text: '', category: 'all', exts: [], folder: '', sort: sortSetting.get() };
+// Opens where you left off.
+const lastCategory = remembered<Category>('category', 'all');
+const lastFolder = remembered('folder', '');
+if (!(lastCategory.get() in NOUNS)) lastCategory.set('all');
+
+const query: Query = { text: '', category: lastCategory.get(), exts: [], folder: lastFolder.get(), sort: sortSetting.get() };
 
 const browser = document.getElementById('browser')!;
-const sidebar = new Sidebar(document.getElementById('sidebar')!);
+const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category, query.folder);
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
@@ -110,8 +115,14 @@ size.oninput = () => {
 
 // ---- searching
 
-sidebar.onCategory = (category: Category) => update({ category, exts: [] });
-sidebar.onFolder = (folder) => update({ folder });
+sidebar.onCategory = (category: Category) => {
+  lastCategory.set(category);
+  update({ category, exts: [] });
+};
+sidebar.onFolder = (folder) => {
+  lastFolder.set(folder);
+  update({ folder });
+};
 
 function update(change: Partial<Query>): void {
   Object.assign(query, change);
@@ -278,8 +289,10 @@ divider.onkeydown = (e) => {
   else if (e.key === 'ArrowRight') setViewerWidth(viewerWidth.get() - 0.02);
 };
 
-refresh(true);
 window.stash.roots().then((roots) => {
+  // The folder from last time may have been moved or taken out of the library since.
+  if (query.folder && !roots.some((r) => inside(query.folder, r.path))) sidebar.setFolder('');
+  else refresh(true);
   sidebar.refresh(roots);
   // Folders that were already missing at launch are shown in the sidebar, without news.
   missing = new Set(roots.filter((r) => r.missing).map((r) => r.path));

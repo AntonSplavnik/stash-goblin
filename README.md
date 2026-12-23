@@ -58,6 +58,8 @@ The buttons next to the search box sort the files and switch between the grid an
 list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbnail size. The row under them narrows the
 files to some formats, and says how many match.
 
+The app opens where you left off: the same window size and place, file type and folder.
+
 The app follows macOS between light and dark. To keep it one way, use View, Appearance in the menu bar, or the
 button next to Add folders. Its colours are picked in `design/palette-picker.html`, one combination from Sanzo Wada's
 *A Dictionary of Color Combinations* for each theme. It needs the universal style picker in `../style-picker`.
