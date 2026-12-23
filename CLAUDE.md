@@ -143,6 +143,11 @@ the cards on screen and works as a grid or a list (`setList`). Settings persist 
 `remembered()` in localStorage. Colours and sizes are tokens at the top of `style.css`. Text contrast was measured to
 reach at least 4.5:1, and nothing is smaller than 12px.
 
+Every command also belongs in the menu bar (`buildMenu` in `src/main/index.ts`). The ones the page carries out are sent
+as a `Command`, and run the same code as its buttons. The page reports what's on show with `setMenu`, which ticks and
+dims them. The type, folder and open branches of the last session are in localStorage, and the window's place is in
+`settings.json`.
+
 ### Light and dark
 
 Every colour is a token in the first block of `style.css`, dark in `:root` and light in `:root[data-theme='light']`.

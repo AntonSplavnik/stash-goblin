@@ -5,6 +5,8 @@ const KEYS: [keys: string[], does: string][] = [
   [['Space'], 'Play or pause'],
   [['F'], 'Fit the preview in view'],
   [['⌘', 'F'], 'Search'],
+  [['⌘', '1'], 'Show as a grid'],
+  [['⌘', '2'], 'Show as a list'],
   [['?'], 'Show all shortcuts'],
 ];
 const PREVIEW_KEYS: [keys: string[], does: string][] = [

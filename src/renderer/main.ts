@@ -1,4 +1,4 @@
-import type { Category, Query, QueryResult, Root, Sort } from '../shared/types.ts';
+import type { Category, Command, Query, QueryResult, Root, Sort } from '../shared/types.ts';
 import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
@@ -35,6 +35,7 @@ const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category,
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
+viewer.onShow = tellMenu;
 
 // ---- toolbar
 
@@ -82,6 +83,7 @@ const layout = choice('View', ['Grid', 'List'] as const, listView.get() ? 'List'
   listView.set(view === 'List');
   size.hidden = listView.get();
   grid.setList(listView.get());
+  tellMenu();
 }, { Grid: 'all', List: 'list' });
 const total = h('span', { class: 'total', role: 'status' });
 const chips = h('div', { class: 'chips', role: 'group', aria: { label: 'File formats' } });
@@ -254,14 +256,37 @@ window.stash.onChanged(async () => {
   noticeMissing(roots);
 });
 
+// ---- the menu bar
+
+function find(): void {
+  search.focus();
+  search.select();
+}
+
+/** The menu bar ticks how the files are shown, and dims what there's nothing to use on. */
+function tellMenu(): void {
+  void window.stash.setMenu({ list: listView.get(), file: !!viewer.asset, fit: viewer.canFit });
+}
+
+const COMMANDS: Record<Command, () => void> = {
+  find,
+  grid: () => layout.querySelector<HTMLElement>('[aria-label="Grid"]')!.click(),
+  list: () => layout.querySelector<HTMLElement>('[aria-label="List"]')!.click(),
+  fit: () => viewer.key('f'),
+  open: () => void viewer.act('open'),
+  reveal: () => void viewer.act('reveal'),
+  'copy-path': () => void viewer.act('copy-path'),
+  help: showHelp,
+};
+window.stash.onCommand((command) => COMMANDS[command]());
+tellMenu();
+
 // ---- keyboard
 
 addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
     e.preventDefault();
-    search.focus();
-    search.select();
-    return;
+    return find();
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const target = e.target as HTMLElement;

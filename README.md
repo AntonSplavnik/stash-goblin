@@ -49,6 +49,11 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Space | Play or pause |
 | F | Fit the preview in view |
 | Cmd+F | Search |
+| Cmd+1, Cmd+2 | Show files as a grid or a list |
+| Cmd+O | Open the file in its default app |
+| Shift+Cmd+R | Show the file in Finder |
+| Option+Cmd+C | Copy the file's path |
+| Shift+Cmd+O | Add folders |
 | ? | Show all shortcuts |
 
 With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a

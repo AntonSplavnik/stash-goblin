@@ -1,6 +1,6 @@
 import { WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../../shared/formats.ts';
-import type { Asset, Root } from '../../shared/types.ts';
+import type { Asset, Command, Root } from '../../shared/types.ts';
 import { SoundView } from '../view/audio.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
@@ -16,6 +16,8 @@ const SPINNER_MS = 250;
 
 /** The right-hand panel: one large, interactive preview of the selected asset. */
 export class Viewer {
+  /** Another file is on show, or none, or the preview has finished loading. */
+  onShow: () => void = () => {};
   private name = h('h1');
   private path = h('p', { class: 'path' });
   private screen = h('div', {
@@ -67,6 +69,7 @@ export class Viewer {
     this.shown = asset;
     this.actions.hidden = !asset;
     this.title(asset);
+    this.onShow();
     if (!asset) {
       this.use(null);
       this.say(welcomeTips());
@@ -86,6 +89,7 @@ export class Viewer {
       this.screen.classList.remove('empty');
       this.describe(asset, shown);
       this.showControls(true);
+      this.onShow();
     } catch (e) {
       if (!current()) return;
       console.warn('Preview failed', asset.path, e);
@@ -97,9 +101,15 @@ export class Viewer {
       const away = roots.find((r) => (r.offline || r.missing) && inside(asset.path, r.path));
       this.say(away ? this.unreachable(away) : this.explain(e));
       this.describe(asset, { details: [] });
+      this.onShow();
     } finally {
       clearTimeout(spinner);
     }
+  }
+
+  /** Whether there's a preview that can be fitted in view. */
+  get canFit(): boolean {
+    return !!this.shown && !!this.view?.frame && !this.screen.classList.contains('empty');
   }
 
   /** The file on show. */
@@ -143,16 +153,22 @@ export class Viewer {
 
   /** The buttons in the header, as in Quick Look: open it, find it, or copy where it is. */
   private fileActions(): HTMLElement {
-    const run = (action: (id: number) => void) => () => this.shown && action(this.shown.id);
-    const open = h('button', { class: 'button', title: 'Open in the default app' }, 'Open');
-    open.onclick = run((id) => void window.stash.open(id));
+    const open = h('button', { class: 'button', title: 'Open in the default app (⌘O)' }, 'Open');
+    open.onclick = () => void this.act('open');
     return h('div', { class: 'actions' },
       open,
-      tool('folder', 'Show in Finder', run((id) => void window.stash.reveal(id))),
-      tool('copy', 'Copy path', run(async (id) => {
-        await window.stash.copyPath(id);
-        toast('Path copied');
-      })));
+      tool('folder', 'Show in Finder', () => void this.act('reveal'), '⇧⌘R'),
+      tool('copy', 'Copy path', () => void this.act('copy-path'), '⌥⌘C'));
+  }
+
+  /** Does something with the file on show, from its buttons or the menu bar. */
+  async act(action: Extract<Command, 'open' | 'reveal' | 'copy-path'>): Promise<void> {
+    const { shown } = this;
+    if (!shown) return;
+    if (action === 'open') return window.stash.open(shown.id);
+    if (action === 'reveal') return window.stash.reveal(shown.id);
+    await window.stash.copyPath(shown.id);
+    toast('Path copied');
   }
 
   private explain(e: unknown): HTMLElement {

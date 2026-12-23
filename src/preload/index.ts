@@ -1,6 +1,6 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
 import type {
-  Appearance, Asset, Folder, Look, Query, Theme, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
+  Appearance, Asset, Command, Folder, Look, MenuState, Query, Theme, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
 } from '../shared/types.ts';
 
 const listen = <T>(channel: string) => (run: (data: T) => void): void => {
@@ -33,6 +33,9 @@ const api = {
   startsDark: process.argv.includes('--stash-dark=true'),
   theme: (): Promise<Theme> => ipcRenderer.invoke('theme'),
   setAppearance: (appearance: Appearance): Promise<void> => ipcRenderer.invoke('set-appearance', appearance),
+  /** Tells the menu bar what's on show. */
+  setMenu: (state: MenuState): Promise<void> => ipcRenderer.invoke('set-menu', state),
+  onCommand: listen<Command>('command'),
   onTheme: listen<Theme>('theme'),
   onChanged: listen<void>('changed'),
   onThumb: listen<ThumbUpdate>('thumb'),

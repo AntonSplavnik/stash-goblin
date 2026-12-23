@@ -27,6 +27,17 @@ export interface Theme {
   dark: boolean;
 }
 
+/** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'help';
+/** What the page is showing, so the menu bar can tick and dim its commands. */
+export interface MenuState {
+  list: boolean;
+  /** A file is selected. */
+  file: boolean;
+  /** The preview can be fitted in view. */
+  fit: boolean;
+}
+
 export interface SpreadResult {
   folder: string;
   /** Other models in the folder, and how many of them now look different. */

@@ -1,8 +1,9 @@
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, type Rectangle, screen, session, shell } from 'electron';
-import type { Appearance, Look, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Appearance, Command, Look, MenuState, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { APPEARANCES, THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
@@ -79,17 +80,67 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
+const NOTHING_SHOWN: MenuState = { list: false, file: false, fit: false };
+let menuState = NOTHING_SHOWN;
+
+/** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
+function updateMenu(state: MenuState): void {
+  menuState = state;
+  const menu = Menu.getApplicationMenu();
+  const enable = (id: Command, on: boolean) => {
+    const item = menu?.getMenuItemById(id);
+    if (item) item.enabled = on;
+  };
+  for (const id of ['open', 'reveal', 'copy-path'] as const) enable(id, !!window && state.file);
+  for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
+  enable('fit', !!window && state.fit);
+  const layout = menu?.getMenuItemById(state.list ? 'list' : 'grid');
+  if (layout) layout.checked = true;
+}
+
 function buildMenu(): void {
+  const command = (id: Command, label: string, accelerator?: string): MenuItemConstructorOptions => ({ id, label, accelerator, click: () => send('command', id) });
   const look = (value: Appearance, label: string): MenuItemConstructorOptions => ({
     label, type: 'radio', checked: nativeTheme.themeSource === value, click: () => setAppearance(value),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
-    { role: 'fileMenu' },
-    { role: 'editMenu' },
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Add Folders…', accelerator: 'Shift+Cmd+O', click: () => void chooseRoots() },
+        { label: 'Check Folders for Changes', click: rescan },
+        { type: 'separator' },
+        command('open', 'Open in Default App', 'Cmd+O'),
+        command('reveal', 'Show in Finder', 'Shift+Cmd+R'),
+        { type: 'separator' },
+        { role: 'close' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        command('copy-path', 'Copy Path', 'Alt+Cmd+C'),
+        { role: 'paste' },
+        { role: 'delete' },
+        { role: 'selectAll' },
+        { type: 'separator' },
+        command('find', 'Find', 'Cmd+F'),
+      ],
+    },
     {
       label: 'View',
       submenu: [
+        { ...command('grid', 'As Grid', 'Cmd+1'), type: 'radio' },
+        { ...command('list', 'As List', 'Cmd+2'), type: 'radio' },
+        { type: 'separator' },
+        command('fit', 'Fit Preview in View'),
+        { type: 'separator' },
         { label: 'Appearance', submenu: [look('system', 'Use System Setting'), look('light', 'Light'), look('dark', 'Dark')] },
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -101,7 +152,9 @@ function buildMenu(): void {
       ],
     },
     { role: 'windowMenu' },
+    { role: 'help', submenu: [command('help', 'Keyboard Shortcuts')] },
   ]));
+  updateMenu(menuState);
 }
 
 function start(): void {
@@ -162,6 +215,7 @@ function openWindow(): void {
   window.on('close', () => window && saveSettings({ window: { ...window.getNormalBounds(), maximized: window.isMaximized() } }));
   window.on('closed', () => {
     window = null;
+    updateMenu(NOTHING_SHOWN);
     thumbs.want([]);
     thumbs.want([], 'panel');
   });
@@ -202,19 +256,9 @@ function handle(): void {
   on('turn-folder', (id: number) => library.turnFolder(id));
   on('spread-paint', (id: number) => library.spreadPaint(id));
   on('undo-spread', () => library.undoSpread());
-  on('rescan', () => {
-    library.scanAll().catch((e) => console.error('Scan failed', e));
-  });
-
-  on('add-roots', async () => {
-    const { filePaths } = await dialog.showOpenDialog(window!, {
-      title: 'Add library folders',
-      message: 'Choose one or more folders that hold your assets',
-      buttonLabel: 'Add to library',
-      properties: ['openDirectory', 'multiSelections'],
-    });
-    addRoots(filePaths);
-  });
+  on('rescan', rescan);
+  on('add-roots', chooseRoots);
+  on('set-menu', ({ list, file, fit }: MenuState) => updateMenu({ list: !!list, file: !!file, fit: !!fit }));
   // Takes a path, but only one of the library's own folders that can't be found.
   on('locate-root', async (path: string) => {
     const root = library.roots().find((r) => r.path === path && r.missing);
@@ -275,6 +319,25 @@ function handle(): void {
   });
 
   ipcMain.on('thumb:done', (event, result: ThumbResult) => thumbs.receive(event.sender, result));
+}
+
+function rescan(): void {
+  library.scanAll().catch((e) => console.error('Scan failed', e));
+}
+
+async function chooseRoots(): Promise<void> {
+  // The menu bar still works after the window was closed. The dialog hangs from the window, so that has to be there first.
+  if (!window) {
+    openWindow();
+    await once(window!, 'show');
+  }
+  const { filePaths } = await dialog.showOpenDialog(window!, {
+    title: 'Add library folders',
+    message: 'Choose one or more folders that hold your assets',
+    buttonLabel: 'Add to library',
+    properties: ['openDirectory', 'multiSelections'],
+  });
+  addRoots(filePaths);
 }
 
 async function addRoots(paths: string[]): Promise<void> {
