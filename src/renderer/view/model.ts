@@ -1,14 +1,12 @@
-import { BoxHelper, type Material, type Mesh, type Object3D, PropertyBinding, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
 import { choice, divider, h, icon, number, onOff, onTheme, option, plural, remembered, themeColor, tool, toolToggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
-import { PieceBar } from '../ui/piecebar.ts';
 import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
 import { Cast } from './cast.ts';
 import { firstClip, isStill } from './clips.ts';
-import { Interact } from './interact.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
 import { Paint } from './paint.ts';
 import type { Character } from './retarget.ts';
@@ -28,7 +26,6 @@ const keepInPlace = remembered('keepInPlace', true);
 const showGrid = remembered('showGrid', true);
 const speedSetting = remembered('speed', 1);
 const loopSetting = remembered('loopAnimation', true);
-const interactSetting = remembered('interact', false);
 const lookSetting = remembered<Look>('look', 'Character');
 /** Your own characters, by asset id, and the one animations play on. Zero means the file's own body. */
 const castSetting = remembered<number[]>('characters', []);
@@ -49,8 +46,6 @@ export class ModelView implements View {
   private renderer: WebGLRenderer;
   private stage: Stage;
   private controls: OrbitControls;
-  private interact: Interact;
-  private pieceBar: PieceBar;
   private player: Transport;
   private clips = h('select', { aria: { label: 'Animation' } });
   private rig: Rig | null = null;
@@ -73,14 +68,6 @@ export class ModelView implements View {
     this.renderer = renderer;
     this.cast = new Cast(renderer);
     this.stage = new Stage(renderer);
-    // This has to listen to the canvas before the controls do.
-    this.interact = new Interact(renderer.domElement, this.stage.camera, this.stage.scene);
-    this.pieceBar = new PieceBar(this.interact);
-    this.interact.onMove = () => {
-      this.pieceBar.update();
-      this.dirty = true;
-    };
-    this.interact.onChoose = () => this.pieceBar.choose();
     this.controls = new OrbitControls(this.stage.camera, renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
@@ -119,7 +106,6 @@ export class ModelView implements View {
     this.transport = this.player.element;
     onTheme(() => {
       this.stage.restyle();
-      this.interact.restyle();
       this.outlinePart(this.outlined);
       this.shade();
     });
@@ -155,7 +141,6 @@ export class ModelView implements View {
     if (character && rig.canRetarget) rig.setCharacter(character);
     this.cast.keep(playOnSetting.get());
     this.shade();
-    this.findPieces();
 
     const { clips } = model;
     this.clips.replaceChildren(...clips.map((clip, i) => {
@@ -178,7 +163,6 @@ export class ModelView implements View {
     }
     if (facts.bones) details.push(['Bones', number(facts.bones)]);
     if (clips.length) details.push(['Clips', number(clips.length)]);
-    if (this.interact.pieces.length) details.push(['Moving pieces', number(this.interact.pieces.length)]);
     const missing = [...model.missing, ...this.paint.missing];
     return {
       details,
@@ -190,7 +174,6 @@ export class ModelView implements View {
     this.controls.enabled = false;
     this.player.setPlaying(false);
     this.closePainter();
-    this.interact.clear();
     if (!this.rig) return;
     this.restore();
     this.paint?.dispose();
@@ -266,7 +249,6 @@ export class ModelView implements View {
       this.seek(ended ? rig.duration : time % rig.duration);
       if (ended) player.setPlaying(false);
     }
-    this.interact.tick(step);
     this.controls.autoRotate = this.spinning;
     this.controls.update(step);
     if (!this.dirty) return;
@@ -283,12 +265,8 @@ export class ModelView implements View {
     this.chosen = look;
     window.stash.setLook(asset.id, look);
     if (turned) {
-      // Which way is up decides how some pieces move.
-      this.interact.reset();
       rig.setTurn(look.turn);
-      this.findPieces();
       this.frame();
-      this.buildTools();
     }
     this.restore();
     await paint.apply(look);
@@ -329,22 +307,6 @@ export class ModelView implements View {
     this.painter.setLook(look);
     this.choose(look);
     this.buildTools();
-  }
-
-  /** Looks for doors, wheels and other pieces that can be worked. Those a clip moves are left to the clip. */
-  private findPieces(): void {
-    const { rig } = this;
-    if (!rig) return;
-    const { root, clips } = rig.model;
-    const animated = new Set<Object3D>();
-    for (const { tracks } of clips) {
-      for (const track of tracks) {
-        const node = PropertyBinding.findNode(root, PropertyBinding.parseTrackName(track.name).nodeName) as Object3D | null;
-        if (node) animated.add(node);
-      }
-    }
-    this.interact.show(root, animated);
-    this.pieceBar.rebuild();
   }
 
   private openPainter(): void {
@@ -487,10 +449,6 @@ export class ModelView implements View {
   private buildTools(): void {
     const { rig, asset } = this;
     if (!rig || !asset) return;
-    // Clicks pick a part while the texture picker is open.
-    const canInteract = this.interact.pieces.length > 0 && !rig.character && !this.painter.isOpen;
-    const interacting = canInteract && interactSetting.get();
-    this.interact.setOn(interacting);
     const tools: Node[] = [];
     if (!rig.model.bonesOnly) {
       tools.push(choice('Shading', SHADING, this.shading, (s) => {
@@ -507,14 +465,6 @@ export class ModelView implements View {
       tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', !!rig.bones, (on) => {
         rig.showBones(on);
         this.dirty = true;
-      }));
-    }
-    if (canInteract) {
-      tools.push(toolToggle('interact', 'Interact: click a piece to open or switch it, or drag it', interacting, (on) => {
-        interactSetting.set(on);
-        // Turning it off leaves nothing half open.
-        if (!on) this.interact.reset();
-        this.buildTools();
       }));
     }
     tools.push(
@@ -534,7 +484,6 @@ export class ModelView implements View {
         this.dirty = true;
       })));
     }
-    if (interacting) options.push(option('Interact with', ...this.pieceBar.elements));
     if (rig.travels) {
       options.push(option('In place', onOff('In place', 'Stop the character from walking away', keepInPlace.get(), (on) => {
         keepInPlace.set(on);

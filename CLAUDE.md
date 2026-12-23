@@ -118,13 +118,6 @@ Models:
 - **Motion-only files**: `joints.ts` decides which joints form the body. `humanoid.ts` maps them to body parts by
   name and skeleton structure. `mannequin.ts` builds a `SkinnedMesh` around those joints in the resting pose, so it
   must be created before any clip plays. Files that aren't humanoid fall back to `bones.ts`.
-- **Interacting with pieces** (`pieces.ts`, `interact.ts`, `ui/piecebar.ts`): `findPieces` picks nodes by the last noun of
-  their name ("Door gun L" is a gun) and works out axis, direction and range from the piece's box around its pivot and
-  where it sits on the rest of the model. A pivot that isn't on a hinge or axle means no piece. The user's own kits
-  (`~/Desktop/models/Props`) document their real axes in READMEs, and `test/pieces.test.ts` uses their measurements.
-  `StatePiece` is for siblings where the file hides one (`KHR_node_visibility`, which three ignores, so `load.ts` applies it).
-  Skinned meshes, bones and nodes that a clip moves are left out. `Interact` must be made before `OrbitControls`, so it can
-  keep a press on a piece from turning the model. It's off while the texture picker is open. Nothing is stored.
 - **`paint.ts`** applies a `Look`: images per part (`'*'` is the whole model) and an upright turn.
 - **Your own characters** (`retarget.ts`, `cast.ts`): `Rig` keeps every joint's resting matrix in `stand` space,
   taken before any clip plays, and finds the `Humanoid` in any rigged model. `Retarget` pairs two humanoids by body
