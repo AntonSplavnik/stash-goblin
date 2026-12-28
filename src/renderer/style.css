@@ -74,7 +74,8 @@
 
 /* ---- Everything that isn't colour ---- */
 :root {
-  --sidebar: clamp(188px, 16vw, 236px);
+  /* --sidebar-width is what it was dragged to. The file list and the preview keep room however wide that is. */
+  --sidebar: clamp(188px, var(--sidebar-width, clamp(188px, 16vw, 236px)), calc(78vw - 330px));
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --radius: 7px;
   --shadow: rgb(0 0 0 / 0.38);
@@ -104,7 +105,7 @@ body {
 }
 /* Without the sidebar, the window's own buttons sit over the toolbar, so that makes room for them. */
 body.no-sidebar { --sidebar: 0px; grid-template-columns: minmax(0, 1fr) 1px min(var(--viewer, 42vw), calc(100vw - 330px)); }
-body.no-sidebar #sidebar, body:not(.no-sidebar) .show-sidebar { display: none; }
+body.no-sidebar :is(#sidebar, #sidebar-edge), body:not(.no-sidebar) .show-sidebar { display: none; }
 body.no-sidebar .toolbar { padding-left: 84px; }
 h1, h2, h3, p, dl, dd { margin: 0; font: inherit; }
 button, input, select { font: inherit; color: inherit; }
@@ -121,6 +122,10 @@ button { border: 0; background: none; padding: 0; }
 
 /* ---- Sidebar, drawn like a source list: rows with a rounded fill for the one you're in ---- */
 #sidebar { background: var(--nav); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+/* Its right edge can be dragged. Most of the handle lies outside, clear of the folder tree's scrollbar. */
+#sidebar-edge { position: fixed; top: 0; bottom: 0; left: calc(var(--sidebar) - 3px); width: 9px; z-index: 1; cursor: col-resize; -webkit-app-region: no-drag; }
+#sidebar-edge::after { content: ''; position: absolute; inset: 0 auto 0 2px; width: 1px; }
+#sidebar-edge:hover::after, #sidebar-edge:active::after { background: var(--accent-mark); }
 .titlebar { height: 52px; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; -webkit-app-region: drag; }
 .titlebar .tool { -webkit-app-region: no-drag; }
 #sidebar nav { display: flex; flex-direction: column; gap: 1px; padding: 0 10px; }

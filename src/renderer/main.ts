@@ -295,6 +295,36 @@ function toggleSidebar(): void {
   tellMenu();
 }
 
+// ---- resizing the sidebar
+
+const SIDEBAR_STEP = 16;
+/** In pixels, so it stays the same when the window is resized. 0 until it's changed: style.css has the usual width. */
+const sidebarWidth = remembered('sidebarWidth', 0);
+const sidebarElement = document.getElementById('sidebar')!;
+const sidebarEdge = document.getElementById('sidebar-edge')!;
+function drawSidebarWidth(): void {
+  if (sidebarWidth.get()) document.documentElement.style.setProperty('--sidebar-width', `${sidebarWidth.get()}px`);
+}
+function setSidebarWidth(width: number): void {
+  sidebarWidth.set(Math.max(1, Math.round(width)));
+  drawSidebarWidth();
+  // style.css has the limits. Remembering the width it allowed means the edge follows the pointer straight back.
+  sidebarWidth.set(sidebarElement.offsetWidth);
+}
+drawSidebarWidth();
+/** How far from the edge the pointer took hold, so the edge doesn't jump to it. */
+let hold = 0;
+sidebarEdge.onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  sidebarEdge.setPointerCapture(e.pointerId);
+  hold = sidebarElement.offsetWidth - e.clientX;
+};
+sidebarEdge.onpointermove = (e) => sidebarEdge.hasPointerCapture(e.pointerId) && setSidebarWidth(e.clientX + hold);
+sidebarEdge.onkeydown = (e) => {
+  if (e.key === 'ArrowLeft') setSidebarWidth(sidebarElement.offsetWidth - SIDEBAR_STEP);
+  else if (e.key === 'ArrowRight') setSidebarWidth(sidebarElement.offsetWidth + SIDEBAR_STEP);
+};
+
 // ---- the menu bar
 
 function find(): void {

@@ -69,6 +69,7 @@ list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbna
 files to some formats, and says how many match.
 
 The app opens where you left off: the same window size and place, file type and folder, with the sidebar shown or hidden.
+Drag the sidebar's right edge to make room for long folder names. It stays as wide as you leave it.
 
 The app follows macOS between light and dark. To keep it one way, use View, Appearance in the menu bar, or the
 button next to Add folders. Its colours are picked in `design/palette-picker.html`, one combination from Sanzo Wada's
