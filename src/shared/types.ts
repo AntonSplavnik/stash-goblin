@@ -81,6 +81,8 @@ export interface Query {
   /** Absolute folder path, or '' for every library folder. */
   folder: string;
   sort: Sort;
+  /** The other way round: Z to A, or smallest first. */
+  reversed: boolean;
 }
 
 export interface QueryResult {

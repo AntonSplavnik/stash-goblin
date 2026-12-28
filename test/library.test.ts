@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { Library } from '../src/main/library.ts';
 import type { Query } from '../src/shared/types.ts';
 
-const ALL: Query = { text: '', category: 'all', exts: [], folder: '', sort: 'folder' };
+const ALL: Query = { text: '', category: 'all', exts: [], folder: '', sort: 'folder', reversed: false };
 
 async function setup(t: TestContext, files: string[], where = 'pack') {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'goblin-')));
@@ -58,6 +58,25 @@ test('searches by folder and file name, and filters by type, format and folder',
   assert.deepEqual(names({ folder: join(root, 'Nature') }), ['Nature/bark.png', 'Nature/Tree Big.obj']);
   const { counts } = library.query({ ...ALL, text: 'tree' });
   assert.deepEqual(counts, { all: 2, model: 1, animation: 0, texture: 0, audio: 1 });
+});
+
+test('sorts by folder, name and size, and the other way round', async (t) => {
+  const { library, root, names } = await setup(t, []);
+  await put(root, 'a/zebra.png', 'xxx');
+  await put(root, 'a/mango.png', 'x');
+  await put(root, 'b/apple.png', 'xx');
+  await library.addRoot(root);
+  const orders = {
+    folder: ['a/mango.png', 'a/zebra.png', 'b/apple.png'],
+    name: ['b/apple.png', 'a/mango.png', 'a/zebra.png'],
+    largest: ['a/zebra.png', 'b/apple.png', 'a/mango.png'],
+  } as const;
+  for (const sort of ['folder', 'name', 'largest'] as const) {
+    assert.deepEqual(names({ sort }), orders[sort]);
+    assert.deepEqual(names({ sort, reversed: true }), orders[sort].toReversed());
+    // Reversing must not turn round the order that's kept for the next time.
+    assert.deepEqual(names({ sort }), orders[sort]);
+  }
 });
 
 test('counts the folder tree', async (t) => {

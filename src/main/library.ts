@@ -254,7 +254,8 @@ export class Library extends EventEmitter {
     const counts: Record<Category, number> = { all: 0, model: 0, animation: 0, texture: 0, audio: 0 };
     const ids: number[] = [];
     const hidden = [...this.missing];
-    for (const row of this.inOrder(q.sort)) {
+    const rows = this.inOrder(q.sort);
+    for (const row of q.reversed ? rows.toReversed() : rows) {
       if (q.folder && !under(row.path, q.folder)) continue;
       if (hidden.length && hidden.some((m) => under(row.path, m))) continue;
       if (!words.every((w) => row.hay.includes(w))) continue;

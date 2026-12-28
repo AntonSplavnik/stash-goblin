@@ -13,7 +13,10 @@ setTheme(window.stash.startsDark);
 window.stash.theme().then(({ dark }) => setTheme(dark));
 window.stash.onTheme(({ dark }) => setTheme(dark));
 
-const SORTS: [Sort, string][] = [['folder', 'By folder'], ['name', 'By name'], ['newest', 'Newest first'], ['largest', 'Largest first']];
+const SORTS: [Sort, label: string, reversed: string][] = [
+  ['folder', 'By folder', 'By folder, Z to A'], ['name', 'By name', 'By name, Z to A'],
+  ['newest', 'Newest first', 'Oldest first'], ['largest', 'Largest first', 'Smallest first'],
+];
 const SEARCH_DELAY_MS = 120;
 const NOUNS: Record<Category, string> = { all: 'file', model: 'model', animation: 'animation', texture: 'texture', audio: 'sound' };
 
@@ -22,6 +25,7 @@ const cardSize = remembered('cardSize', 128);
 const listView = remembered('listView', cardSize.get() < SMALLEST_CARD);
 if (cardSize.get() < SMALLEST_CARD) cardSize.set(128);
 const sortSetting = remembered<Sort>('sort', 'folder');
+const reversedSetting = remembered('sortReversed', false);
 const viewerWidth = remembered('viewerWidth', 0.42);
 /** Two models need more room than one, so a comparison has a width of its own. */
 const compareWidth = remembered('compareWidth', 0.6);
@@ -31,7 +35,9 @@ const lastCategory = remembered<Category>('category', 'all');
 const lastFolder = remembered('folder', '');
 if (!(lastCategory.get() in NOUNS)) lastCategory.set('all');
 
-const query: Query = { text: '', category: lastCategory.get(), exts: [], folder: lastFolder.get(), sort: sortSetting.get() };
+const query: Query = {
+  text: '', category: lastCategory.get(), exts: [], folder: lastFolder.get(), sort: sortSetting.get(), reversed: reversedSetting.get(),
+};
 
 const browser = document.getElementById('browser')!;
 const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category, query.folder);
@@ -56,9 +62,9 @@ showSidebar.classList.add('show-sidebar');
 const search = h('input', { type: 'search', placeholder: 'Search names and folders', spellcheck: false, aria: { label: 'Search' } });
 // A native menu behind an icon, as Finder's sort button is.
 const sort = h('select', { aria: { label: 'Sort' } });
-for (const [value, label] of SORTS) sort.append(h('option', { value, selected: value === query.sort }, label));
+for (const [value, label] of SORTS) sort.append(h('option', { value }, label));
 const sortButton = h('label', { class: 'tool menu' }, icon('sort'), sort);
-// In the list, the column names sort too, as in Finder. Each sorts one way only, like the menu.
+// In the list, the column names sort too, as in Finder. Clicking the one it's sorted by turns the order round.
 const COLUMNS: [label: string, className: string, sort?: Sort, order?: 'ascending' | 'descending'][] = [
   ['Folder', 'folder', 'folder', 'ascending'], ['Format', 'ext'], ['Info', 'info'], ['Size', 'bytes', 'largest', 'descending'],
 ];
@@ -67,7 +73,7 @@ const column = ([label, className, by, order]: (typeof COLUMNS)[number]) => {
   const button = h('button', { title: `Sort by ${label.toLowerCase()}` }, label, icon('chevron'));
   button.dataset.sort = by;
   button.dataset.order = order;
-  button.onclick = () => setSort(by);
+  button.onclick = () => setSort(by, by === query.sort && !query.reversed);
   return h('span', { class: className }, button);
 };
 const nameColumn = column(['Name', 'name', 'name', 'ascending']);
@@ -75,17 +81,21 @@ nameColumn.className = 'name-column';
 const columns = h('div', { class: 'columns', role: 'group', aria: { label: 'Columns' } },
   nameColumn, h('span', { class: 'meta' }, ...COLUMNS.map(column)));
 function showSort(): void {
-  sortButton.title = `Sort: ${SORTS.find(([value]) => value === sort.value)![1]}`;
+  // The menu only has the usual orders. With none ticked while reversed, picking any of them goes back to it.
+  sort.value = query.reversed ? '' : query.sort;
+  const [, label, reversed] = SORTS.find(([value]) => value === query.sort)!;
+  sortButton.title = `Sort: ${query.reversed ? reversed : label}`;
   for (const button of columns.querySelectorAll<HTMLElement>('button')) {
-    if (button.dataset.sort === sort.value) button.setAttribute('aria-sort', button.dataset.order!);
-    else button.removeAttribute('aria-sort');
+    const { sort: by, order } = button.dataset;
+    if (by !== query.sort) button.removeAttribute('aria-sort');
+    else button.setAttribute('aria-sort', (order === 'ascending') !== query.reversed ? 'ascending' : 'descending');
   }
 }
-function setSort(by: Sort): void {
-  sort.value = by;
+function setSort(by: Sort, reversed = false): void {
   sortSetting.set(by);
+  reversedSetting.set(reversed);
+  update({ sort: by, reversed });
   showSort();
-  update({ sort: by });
 }
 showSort();
 const size = h('input', {

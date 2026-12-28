@@ -65,8 +65,8 @@ With the preview focused (click it or press Tab), the arrow keys turn a model, m
 sound, and plus and minus zoom.
 
 The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
-list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbnail size. The row under them narrows the
-files to some formats, and says how many match.
+list, clicking Name, Folder or Size sorts by it too, and clicking it again reverses the order. The slider sets the
+thumbnail size. The row under them narrows the files to some formats, and says how many match.
 
 The app opens where you left off: the same window size and place, file type and folder, with the sidebar shown or hidden.
 Drag the sidebar's right edge to make room for long folder names. It stays as wide as you leave it.
