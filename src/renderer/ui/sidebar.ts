@@ -71,7 +71,17 @@ export class Sidebar {
     const turn = ++this.drawing;
     const rows = await Promise.all(roots.map((root) => this.branch(root, 0, root)));
     // A newer refresh may have started while the folders were loading.
-    if (turn === this.drawing) this.tree.replaceChildren(...(roots.length ? [this.everyFolder()] : []), ...rows.flat());
+    if (turn !== this.drawing) return;
+    // New rows lose the scroll position and the keyboard's place, so both are put back.
+    const top = this.tree.scrollTop;
+    const focused = this.tree.querySelector<HTMLElement>('.row:focus');
+    const ring = focused?.matches(':focus-visible');
+    this.tree.replaceChildren(...(roots.length ? [this.everyFolder()] : []), ...rows.flat());
+    if (focused) {
+      const row = [...this.tree.querySelectorAll<HTMLElement>('.row')].find((r) => r.dataset.path === focused.dataset.path);
+      row?.focus({ preventScroll: true, focusVisible: ring } as FocusOptions);
+    }
+    this.tree.scrollTop = top;
   }
 
   private everyFolder(): HTMLElement {
