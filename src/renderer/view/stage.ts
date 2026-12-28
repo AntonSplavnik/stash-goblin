@@ -1,11 +1,15 @@
 import {
-  type Box3, DirectionalLight, GridHelper, Group, HemisphereLight, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
-  PMREMGenerator, Scene, ShadowMaterial, Vector3, type WebGLRenderer,
+  type Box3, CanvasTexture, DirectionalLight, GridHelper, Group, HemisphereLight, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
+  PMREMGenerator, Scene, ShadowMaterial, SRGBColorSpace, type Texture, Vector3, type WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { Lighting } from '../../shared/types.ts';
 import { themeColor } from '../ui/dom.ts';
+import { panorama, type Setup, SETUPS } from './lighting.ts';
 
 const VIEW = new Vector3(0.62, 0.38, 1).normalize();
+/** Studio lighting: a soft room, an even glow from above and one lamp. Thumbnails are made in it, so changing it means redrawing them all. */
+const STUDIO = { key: { from: new Vector3(0.5, 1.1, 0.75).normalize(), color: '#ffffff', intensity: 1.7, blur: 5, shadow: 0.28 }, room: 0.5, glow: 0.35 };
 
 /** The studio a model stands in: light, floor and camera, scaled to fit whatever is placed there. */
 export class Stage {
@@ -18,24 +22,79 @@ export class Stage {
   private floor = new Group();
   private grid: GridHelper | null = null;
   private radius = 1;
-  private shadow: Mesh;
-  private sun = new DirectionalLight(0xffffff, 1.7);
+  private shadow: Mesh<PlaneGeometry, ShadowMaterial>;
+  private sun = new DirectionalLight();
+  private glow = new HemisphereLight(0xffffff, 0x6b7066, STUDIO.glow);
+  private renderer: WebGLRenderer;
+  private lighting: Lighting = 'Studio';
+  /** Null for Studio, whose backdrop and lines are the app's own colours. */
+  private setup: Setup | null = null;
+  /** Surroundings and backdrops that were used before, since making them takes a moment. */
+  private made = new Map<Lighting, { around: Texture; backdrop: Texture | null }>();
+  /** The middle of the model and half its size across, for aiming the light. */
+  private center = new Vector3();
+  private own = 1;
 
   constructor(renderer: WebGLRenderer) {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
-    const pmrem = new PMREMGenerator(renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.5;
-    pmrem.dispose();
+    this.renderer = renderer;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.radius = 5;
-    this.shadow = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ opacity: 0.28 }));
+    this.shadow = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial());
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.receiveShadow = true;
     this.floor.add(this.shadow);
-    this.scene.add(this.holder, this.floor, this.sun, this.sun.target, new HemisphereLight(0xffffff, 0x6b7066, 0.35));
+    this.scene.add(this.holder, this.floor, this.sun, this.sun.target, this.glow);
+    this.shine();
+  }
+
+  /** Puts the model in other light, with the backdrop that belongs to it. */
+  light(lighting: Lighting): void {
+    if (lighting === this.lighting) return;
+    this.lighting = lighting;
+    this.setup = lighting === 'Studio' ? null : SETUPS[lighting];
+    this.shine();
+    this.aim();
+    this.drawGrid(this.radius);
+  }
+
+  /** What to draw a wireframe in so it shows up against the backdrop. */
+  get wireColor(): string {
+    return this.setup?.lines.wire ?? themeColor('soft');
+  }
+
+  private shine(): void {
+    const { scene, sun, setup } = this;
+    const { color, intensity, blur, shadow } = (setup ?? STUDIO).key;
+    let made = this.made.get(this.lighting);
+    if (!made) this.made.set(this.lighting, (made = this.surround()));
+    scene.environment = made.around;
+    scene.environmentIntensity = setup ? 1 : STUDIO.room;
+    scene.background = made.backdrop;
+    this.glow.intensity = setup ? 0 : STUDIO.glow;
+    sun.color.set(color);
+    sun.intensity = intensity;
+    sun.shadow.radius = blur;
+    this.shadow.material.opacity = shadow;
+  }
+
+  private surround(): { around: Texture; backdrop: Texture | null } {
+    const pmrem = new PMREMGenerator(this.renderer);
+    try {
+      if (!this.setup) return { around: pmrem.fromScene(new RoomEnvironment(), 0.04).texture, backdrop: null };
+      const picture = panorama(this.setup);
+      const around = pmrem.fromEquirectangular(picture).texture;
+      picture.dispose();
+      return { around, backdrop: paintBackdrop(this.setup.backdrop) };
+    } finally {
+      pmrem.dispose();
+    }
+  }
+
+  private aim(): void {
+    this.sun.position.copy(this.center).addScaledVector((this.setup ?? STUDIO).key.from, this.own * 4);
+    this.sun.target.position.copy(this.center);
   }
 
   /**
@@ -47,8 +106,9 @@ export class Stage {
     const own = Math.max(box.getSize(new Vector3()).length() / 2, 1e-5);
     const radius = Math.max(room.length() / 2, 1e-5);
 
-    this.sun.position.copy(center).add(new Vector3(0.5, 1.1, 0.75).normalize().multiplyScalar(own * 4));
-    this.sun.target.position.copy(center);
+    this.center.copy(center);
+    this.own = own;
+    this.aim();
     const lens = this.sun.shadow.camera;
     lens.left = lens.bottom = -own * 1.5;
     lens.right = lens.top = own * 1.5;
@@ -106,8 +166,24 @@ export class Stage {
     }
     const cell = 10 ** Math.floor(Math.log10(radius * 1.2));
     const cells = Math.ceil((radius * 5) / cell) * 2;
-    this.grid = new GridHelper(cell * cells, cells, themeColor('floor-major', '#5b5b5b'), themeColor('floor-minor', '#333333'));
+    const { major, minor } = this.setup?.lines ?? { major: themeColor('floor-major', '#5b5b5b'), minor: themeColor('floor-minor', '#333333') };
+    this.grid = new GridHelper(cell * cells, cells, major, minor);
     this.grid.visible = visible;
     this.floor.add(this.grid);
   }
+}
+
+/** The same soft glow as behind the other previews (.screen in style.css), in the colours of the lighting. */
+function paintBackdrop([middle, edge]: [string, string]): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const paint = canvas.getContext('2d')!;
+  const glow = paint.createRadialGradient(256, 180, 0, 256, 180, 440);
+  glow.addColorStop(0, middle);
+  glow.addColorStop(1, edge);
+  paint.fillStyle = glow;
+  paint.fillRect(0, 0, 512, 512);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
 }

@@ -118,6 +118,12 @@ Models:
 - **Motion-only files**: `joints.ts` decides which joints form the body. `humanoid.ts` maps them to body parts by
   name and skeleton structure. `mannequin.ts` builds a `SkinnedMesh` around those joints in the resting pose, so it
   must be created before any clip plays. Files that aren't humanoid fall back to `bones.ts`.
+- **`lighting.ts`** has the lightings (`LIGHTINGS` in `shared/types.ts`) and the one setting that every view, toolbar and the
+  menu bar share. Each is a `Setup`: what the surroundings look like in every direction (`around`, drawn into a panorama that
+  shiny surfaces mirror), one light with a shadow, and its own backdrop and line colours, which belong to the scene and not to
+  the theme. `Stage.light()` applies it. Studio stays in `stage.ts`, and thumbnails never leave it, so changing Studio needs a
+  new `THUMB_VERSION` and changing the others doesn't. Keep the lights on the side the camera starts on (+x, +z), or the model
+  opens dark.
 - **`paint.ts`** applies a `Look`: images per part (`'*'` is the whole model) and an upright turn.
 - **Your own characters** (`retarget.ts`, `cast.ts`): `Rig` keeps every joint's resting matrix in `stand` space,
   taken before any clip plays, and finds the `Humanoid` in any rigged model. `Retarget` pairs two humanoids by body
@@ -195,7 +201,7 @@ How the roles map. A bigger combination reaches further, so 2, 3 and 4 colours l
 **Applied (2026-12-18): light No. 209, dark No. 238, neutral greys.** To change them, pick a new pair in the picker
 and replace the block with "Copy for style.css". The rest of `style.css` already uses `--nav`, `--select*` and the
 accent tokens in their roles, so nothing else changes. Canvas colours follow the same roles: the selected part's
-outline is `select-line`, and the wireframe is `soft` (the accent is only for actions). Check both themes after a
+outline is `select-line`, and the wireframe is `soft` in Studio (the accent is only for actions). Check both themes after a
 change: `npm run build`, then screenshot with the app in each appearance.
 
 The main process owns the setting (`settings.json` in the data folder, View, Appearance, and the sidebar menu). It

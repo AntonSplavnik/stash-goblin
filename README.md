@@ -50,6 +50,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Arrows, Page Up/Down, Home, End | Move through the grid |
 | Space | Play or pause |
 | F | Fit the preview in view |
+| L | Change the lighting |
 | Cmd+F | Search |
 | Cmd+1, Cmd+2 | Show files as a grid or a list |
 | Ctrl+Cmd+S | Hide or show the sidebar |
@@ -76,8 +77,13 @@ button next to Add folders. Its colours are picked in `design/palette-picker.htm
 *A Dictionary of Color Combinations* for each theme. It needs the universal style picker in `../style-picker`.
 
 The preview works like other 3D viewers. The buttons over its top right corner change how it's shown (textured,
-clay or wireframe, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,
+clay or wireframe, the lighting, the floor grid, bones, spin, fit in view). Playback sits under it, then settings such as Show as,
 In place and Stand upright, then what's in the file.
+
+The light bulb chooses what a model is lit by, to check how rough and shiny its materials are: Studio, Daylight, Overcast,
+Sunset, Dark room (one lamp) or Strip lights (long lamps, whose reflections are sharp on polish and smeared on rough parts).
+L goes to the next one. The choice stays until you change it, and thumbnails are always in Studio. Roughness maps show for
+glTF, GLB and Godot materials. FBX files get one roughness for the whole material, because three.js doesn't read their maps.
 
 To compare two models, press the button with two panes at the top of the preview, then select another model. The first one
 stays and every file you select after that replaces the second. To replace the first instead, click its name, or swap the

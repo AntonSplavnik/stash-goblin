@@ -1,7 +1,8 @@
 import { Vector3, type WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { ModelView, type Place, SHADING, SHADING_ICONS, showGrid } from '../view/model.ts';
+import { onLighting } from '../view/lighting.ts';
+import { lightingMenu, ModelView, type Place, SHADING, SHADING_ICONS, showGrid } from '../view/model.ts';
 import type { Shown } from '../view/view.ts';
 import { compareDetails, sizeText } from './differences.ts';
 import { choice, divider, fileSize, h, icon, type IconName, remembered, tool, toolToggle } from './dom.ts';
@@ -155,6 +156,7 @@ export class Comparison {
     this.makeSecond = makeSecond;
     const done = h('button', { class: 'button', title: 'Go back to one preview (Esc)' }, 'Done');
     done.onclick = () => this.onDone();
+    onLighting(() => this.opened && this.drawTools());
     this.element.append(
       h('header', { class: 'title' }, h('div', { class: 'names' }, h('h1', {}, 'Compare models'), this.hint), done),
       this.tools, this.panes,
@@ -368,7 +370,7 @@ export class Comparison {
     const both = (change: (view: ModelView) => void) => views.forEach(change);
     const tools: Node[] = [
       choice('Shading', SHADING, view.shadingNow, (s) => both((v) => v.setShading(s)), SHADING_ICONS), divider(),
-      toolToggle('floor', 'Grid', showGrid.get(), (on) => both((v) => v.setGrid(on))),
+      lightingMenu(), toolToggle('floor', 'Grid', showGrid.get(), (on) => both((v) => v.setGrid(on))),
     ];
     if (this.bones || this.sides.some((s) => s.ready && s.view.hasSkeleton)) {
       tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', this.bones, (on) => {

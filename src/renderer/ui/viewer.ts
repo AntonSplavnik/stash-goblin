@@ -2,6 +2,7 @@ import { WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../../shared/formats.ts';
 import type { Asset, Command } from '../../shared/types.ts';
 import { SoundView } from '../view/audio.ts';
+import { lightingNow, nextLighting, setLighting } from '../view/lighting.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
 import type { Shown, View } from '../view/view.ts';
@@ -138,6 +139,11 @@ export class Viewer {
     return !!this.shown && !!this.view?.frame && !this.screen.classList.contains('empty');
   }
 
+  /** Whether there's a model on show for the lighting to fall on. */
+  get isLit(): boolean {
+    return this.comparison.isOpen ? this.comparison.canFit : this.view === this.models && this.canFit;
+  }
+
   /** The file on show. In a comparison, the one that the next selected file replaces. */
   get asset(): Asset | null {
     return this.comparison.isOpen ? this.comparison.asset : this.shown;
@@ -225,6 +231,11 @@ export class Viewer {
 
   /** Returns true if the key did something. */
   key(key: string): boolean {
+    if (key === 'l' && this.isLit) {
+      setLighting(nextLighting());
+      toast(`Lighting: ${lightingNow()}`);
+      return true;
+    }
     if (this.comparison.isOpen) return this.comparison.key(key);
     if (key === ' ' && this.view?.togglePlay) this.view.togglePlay();
     else if (key === 'f' && this.view?.frame) this.view.frame();

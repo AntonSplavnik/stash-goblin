@@ -4,6 +4,7 @@ const KEYS: [keys: string[], does: string][] = [
   [['←', '→', '↑', '↓'], 'Move through your files'],
   [['Space'], 'Play or pause'],
   [['F'], 'Fit the preview in view'],
+  [['L'], 'Change the lighting'],
   [['⌘', 'F'], 'Search'],
   [['⌘', '1'], 'Show as a grid'],
   [['⌘', '2'], 'Show as a list'],

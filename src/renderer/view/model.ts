@@ -1,12 +1,13 @@
 import { type Box3, BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
-import { choice, divider, h, icon, number, onOff, onTheme, option, plural, remembered, themeColor, tool, toolToggle } from '../ui/dom.ts';
+import { type Asset, LIGHTINGS, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
+import { choice, divider, h, icon, number, onOff, onTheme, option, plural, remembered, themeColor, tool, toolMenu, toolToggle } from '../ui/dom.ts';
 import { PainterPanel } from '../ui/painter.ts';
 import { toast } from '../ui/toast.ts';
 import { Transport } from '../ui/transport.ts';
 import { Cast } from './cast.ts';
 import { firstClip, isStill } from './clips.ts';
+import { lightingNow, onLighting, setLighting } from './lighting.ts';
 import { clayMaterial, describeModel, disposeModel, loadModel, wireMaterial } from './load.ts';
 import { Paint } from './paint.ts';
 import type { Character } from './retarget.ts';
@@ -120,6 +121,10 @@ export class ModelView implements View {
       this.stage.restyle();
       this.outlinePart(this.outlined);
       this.shade();
+    });
+    onLighting(() => {
+      this.dirty = true;
+      this.buildTools();
     });
   }
 
@@ -357,6 +362,9 @@ export class ModelView implements View {
     if (!this.dirty) return;
     this.dirty = false;
     this.outline?.update();
+    // Here rather than when it's chosen, so a view nobody sees doesn't build surroundings.
+    this.stage.light(lightingNow());
+    this.wire.color.set(this.stage.wireColor);
     this.renderer.render(this.stage.scene, this.stage.camera);
   }
 
@@ -556,7 +564,7 @@ export class ModelView implements View {
     if (!rig.model.bonesOnly) {
       tools.push(choice('Shading', SHADING, this.shading, (s) => this.setShading(s), SHADING_ICONS), divider());
     }
-    tools.push(toolToggle('floor', 'Grid', showGrid.get(), (on) => this.setGrid(on)));
+    tools.push(lightingMenu(), toolToggle('floor', 'Grid', showGrid.get(), (on) => this.setGrid(on)));
     if (this.hasSkeleton) tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', this.bonesShown, (on) => this.setBones(on)));
     tools.push(
       toolToggle('spin', 'Spin: turn the model slowly', this.spinning, (on) => this.setSpin(on)),
@@ -609,7 +617,6 @@ export class ModelView implements View {
   private shade(): void {
     this.restore();
     if (this.shading !== 'Textured') {
-      this.wire.color.set(themeColor('soft'));
       const replacement = this.shading === 'Clay' ? this.clay : this.wire;
       for (const root of [this.rig?.model.root, this.rig?.character?.root]) {
         root?.traverse((o: Object3D) => {
@@ -628,6 +635,9 @@ export class ModelView implements View {
     this.originals.clear();
   }
 }
+
+/** Chooses the light both here and in a comparison, since it's one setting for every model. */
+export const lightingMenu = () => toolMenu('bulb', 'Lighting', LIGHTINGS, lightingNow(), setLighting, 'L');
 
 /** Rebuilding a row of controls would lose the keyboard's place in it, so put it back on the same control. */
 function keepFocus(row: HTMLElement, rebuild: () => void): void {

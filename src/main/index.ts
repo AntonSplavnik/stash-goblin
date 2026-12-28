@@ -4,7 +4,7 @@ import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, type Rectangle, screen, session, shell } from 'electron';
 import type { Appearance, Command, Look, MenuState, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
-import { APPEARANCES, THUMB_READY } from '../shared/types.ts';
+import { APPEARANCES, LIGHTINGS, THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
 import { Thumbnailer } from './thumbs.ts';
@@ -80,7 +80,7 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
-const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, comparing: false, compare: false };
+const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, lighting: 'Studio', lit: false, comparing: false, compare: false };
 let menuState = NOTHING_SHOWN;
 
 /** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
@@ -96,6 +96,9 @@ function updateMenu(state: MenuState): void {
   enable('fit', !!window && state.fit);
   enable('compare', !!window && (state.compare || state.comparing));
   enable('swap-sides', !!window && state.comparing);
+  for (const l of LIGHTINGS) enable(`light:${l}`, !!window && state.lit);
+  const light = menu?.getMenuItemById(`light:${state.lighting}`);
+  if (light) light.checked = true;
   const compare = menu?.getMenuItemById('compare');
   if (compare) compare.checked = state.comparing;
   const layout = menu?.getMenuItemById(state.list ? 'list' : 'grid');
@@ -154,6 +157,7 @@ function buildMenu(): void {
         { ...command('sidebar', 'Show Sidebar', 'Ctrl+Cmd+S'), id: 'show-sidebar', acceleratorWorksWhenHidden: false },
         { type: 'separator' },
         command('fit', 'Fit Preview in View'),
+        { label: 'Lighting', submenu: LIGHTINGS.map((l) => ({ ...command(`light:${l}`, l), type: 'radio' as const })) },
         { ...command('compare', 'Compare Models', 'Shift+Cmd+C'), type: 'checkbox' },
         command('swap-sides', 'Swap Sides'),
         { type: 'separator' },
@@ -274,8 +278,11 @@ function handle(): void {
   on('undo-spread', () => library.undoSpread());
   on('rescan', rescan);
   on('add-roots', chooseRoots);
-  on('set-menu', ({ list, sidebar, file, fit, comparing, compare }: MenuState) =>
-    updateMenu({ list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit, comparing: !!comparing, compare: !!compare }));
+  on('set-menu', ({ list, sidebar, file, fit, lighting, lit, comparing, compare }: MenuState) =>
+    updateMenu({
+      list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit, lighting: LIGHTINGS.includes(lighting) ? lighting : 'Studio', lit: !!lit,
+      comparing: !!comparing, compare: !!compare,
+    }));
   // Takes a path, but only one of the library's own folders that can't be found.
   on('locate-root', async (path: string) => {
     const root = library.roots().find((r) => r.path === path && r.missing);

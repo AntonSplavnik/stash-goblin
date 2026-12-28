@@ -1,4 +1,4 @@
-import type { Category, Command, Query, QueryResult, Root, Sort } from '../shared/types.ts';
+import { type Category, type Command, type Lighting, LIGHTINGS, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
 import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
 import { canCompare } from './ui/compare.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
@@ -6,6 +6,7 @@ import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
 import { toast } from './ui/toast.ts';
 import { Viewer } from './ui/viewer.ts';
+import { lightingNow, onLighting, setLighting } from './view/lighting.ts';
 
 // First, so nothing is drawn in the wrong colours.
 setTheme(window.stash.startsDark);
@@ -344,7 +345,10 @@ function find(): void {
 
 /** The menu bar ticks how the files are shown, and dims what there's nothing to use on. */
 function tellMenu(): void {
-  void window.stash.setMenu({ list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit, comparing: viewer.isComparing, compare: viewer.canCompare });
+  void window.stash.setMenu({
+    list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit,
+    lighting: lightingNow(), lit: viewer.isLit, comparing: viewer.isComparing, compare: viewer.canCompare,
+  });
 }
 
 const COMMANDS: Record<Command, () => void> = {
@@ -359,8 +363,10 @@ const COMMANDS: Record<Command, () => void> = {
   'swap-sides': () => viewer.swapSides(),
   sidebar: toggleSidebar,
   help: showHelp,
+  ...(Object.fromEntries(LIGHTINGS.map((l) => [`light:${l}`, () => setLighting(l)])) as Record<`light:${Lighting}`, () => void>),
 };
 window.stash.onCommand((command) => COMMANDS[command]());
+onLighting(tellMenu);
 tellMenu();
 
 // ---- keyboard

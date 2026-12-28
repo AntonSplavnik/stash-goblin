@@ -27,8 +27,12 @@ export interface Theme {
   dark: boolean;
 }
 
+/** What the 3D preview is lit by. Studio is the plain one, which thumbnails always use. */
+export const LIGHTINGS = ['Studio', 'Daylight', 'Overcast', 'Sunset', 'Dark room', 'Strip lights'] as const;
+export type Lighting = (typeof LIGHTINGS)[number];
+
 /** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
-export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'sidebar' | 'help';
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'sidebar' | 'help' | `light:${Lighting}`;
 /** What the page is showing, so the menu bar can tick and dim its commands. */
 export interface MenuState {
   list: boolean;
@@ -38,6 +42,9 @@ export interface MenuState {
   file: boolean;
   /** The preview can be fitted in view. */
   fit: boolean;
+  lighting: Lighting;
+  /** There's a model on show for the lighting to fall on. */
+  lit: boolean;
   /** Two models are on show, next to each other. */
   comparing: boolean;
   /** The file on show is a model that another one can be put next to. */
