@@ -6,6 +6,8 @@ export interface Shown {
   /** Something worth knowing about how the preview was made. */
   note?: string;
   warning?: string;
+  /** Width, height and depth of a model, in metres, or in its own units if the file doesn't say what they are. Not for motion without a model. */
+  size?: { sides: [number, number, number]; known: boolean };
 }
 
 /** One kind of preview. The viewer panel owns the canvas and decides which view uses it. */

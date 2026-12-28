@@ -8,11 +8,16 @@ const KEYS: [keys: string[], does: string][] = [
   [['⌘', '1'], 'Show as a grid'],
   [['⌘', '2'], 'Show as a list'],
   [['⌃', '⌘', 'S'], 'Hide or show the sidebar'],
+  [['⇧', '⌘', 'C'], 'Compare the model with another'],
   [['?'], 'Show all shortcuts'],
 ];
 const PREVIEW_KEYS: [keys: string[], does: string][] = [
   [['←', '→', '↑', '↓'], 'Turn the model, move the image or skip through the sound'],
   [['+', '−'], 'Zoom in or out'],
+];
+const COMPARE_KEYS: [keys: string[], does: string][] = [
+  [['X'], 'Swap the two sides'],
+  [['Esc'], 'Go back to one preview'],
 ];
 
 const list = (rows: typeof KEYS) =>
@@ -30,7 +35,7 @@ const dialog = h('dialog', { class: 'help', aria: { labelledby: 'help-title' } }
 const done = h('button', { class: 'primary' }, 'Done');
 done.onclick = () => dialog.close();
 const title = h('h2', { id: 'help-title' }, 'Keyboard shortcuts');
-dialog.append(title, list(KEYS.slice(0, -1)), h('h3', {}, 'While the preview is focused'), list(PREVIEW_KEYS), done);
+dialog.append(title, list(KEYS.slice(0, -1)), h('h3', {}, 'While the preview is focused'), list(PREVIEW_KEYS), h('h3', {}, 'While comparing two models'), list(COMPARE_KEYS), done);
 // A click on the backdrop lands on the dialog itself.
 dialog.onclick = (e) => e.target === dialog && dialog.close();
 document.body.append(dialog);

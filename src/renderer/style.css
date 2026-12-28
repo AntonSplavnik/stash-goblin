@@ -216,6 +216,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 /* Sound pictures are only a shape, painted in the sound colour of the current look */
 .wave { width: 100%; height: 100%; background: var(--audio); mask: var(--picture) center / contain no-repeat; }
 .card[aria-selected='true'] .shot { background: var(--select); box-shadow: inset 0 0 0 2px var(--select-line); }
+/* The model that stays in a comparison: outlined, but not filled like the one that's selected */
+.grid:not(.list) .card.held:not([aria-selected='true']) .shot { box-shadow: inset 0 0 0 1px var(--select-line); }
 .placeholder { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--faint); font-size: 12px; text-align: center; }
 .placeholder .icon { width: 26px; height: 26px; }
 .placeholder.waiting { opacity: 0.45; }
@@ -250,6 +252,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .list .card { display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 6px; }
 .list .card.odd { background: color-mix(in srgb, var(--panel) 70%, transparent); }
 .list .card:hover { background: var(--raised); }
+.list .card.held { box-shadow: inset 0 0 0 1px var(--select-line); }
 .list .card[aria-selected='true'] { background: var(--select); }
 .list .card[aria-selected='true'] .meta { color: var(--soft); }
 .list .shot, .list .card:hover .shot, .list .card[aria-selected='true'] .shot { flex: none; width: 28px; height: 28px; border-radius: 5px; background: none; box-shadow: none; }
@@ -328,6 +331,43 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .screen > .tools .choice { background: none; padding: 0; }
 .screen > .tools [aria-pressed='true'], .screen > .tools [aria-pressed='true']:hover { background: var(--select); }
 .zoom { min-width: 40px; padding: 0 4px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+/* ---- Comparing two models ---- */
+.compare { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--faint); }
+/* One row of buttons for both models */
+.compare > .tools { flex: none; gap: 2px; padding: 0 12px 8px 16px; }
+.compare > .tools .choice { margin-left: -2px; }
+.compare > .tools .gap { flex: 1; }
+.compare > .tools .tool:has(.label) { gap: 6px; padding: 0 8px; }
+/* The parts of both sides share their rows, so the two pictures are always the same size */
+.panes { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr)); gap: 0 1px; border-top: 1px solid var(--line); background: var(--line); }
+.pane { grid-row: span 3; min-width: 0; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); background: var(--panel); }
+/* The name of a model says whether the next file goes there, so it looks selected */
+.caption { min-width: 0; height: 28px; margin: 4px; padding: 0 8px; border-radius: 6px; text-align: center; color: var(--soft); }
+.caption .label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.caption:hover { background: var(--hover); }
+.caption[aria-pressed='true'] { background: var(--select); color: var(--text); font-weight: 500; box-shadow: inset 0 0 0 1px var(--select-line); }
+/* Speed and looping are set in the single preview and count here too */
+.pane .transport > :is(select, .tool) { display: none; }
+.compare .inspector { max-height: 42%; }
+.compare .warning { white-space: pre-line; }
+/* The names sit between the values, so each value is under its own model */
+.differences { width: 100%; border-collapse: collapse; table-layout: fixed; line-height: 22px; font-variant-numeric: tabular-nums; }
+.differences .labels { width: 100px; }
+.differences th { padding: 0; font-size: 12px; font-weight: 400; color: var(--faint); }
+.differences td { padding: 0 4px; color: var(--faint); user-select: text; overflow-wrap: anywhere; }
+.differences td:first-child { text-align: right; }
+.differences .differs td { color: var(--text); font-weight: 600; }
+@container (max-width: 620px) { .compare > .tools .label { display: none; } }
+/* Two narrow pictures still show more of a model than two flat ones above each other, so they stay side by side */
+@container (max-width: 459px) {
+  .differences { font-size: 12px; }
+  .differences .labels { width: 72px; }
+  .differences td { padding: 0; }
+  .pane .time { display: none; }
+}
 
 /* Playback, docked under the preview */
 .transport { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
@@ -408,6 +448,8 @@ kbd { min-width: 22px; padding: 1px 6px; border-radius: 5px; background: var(--r
   #divider { display: none; }
   #viewer { border-top: 1px solid var(--line); overflow-y: auto; }
   .stage { flex: 1 0 160px; }
+  .compare { flex: 1 0 auto; }
+  .panes { flex: 1 0 200px; }
 }
 
 /*

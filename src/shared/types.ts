@@ -28,7 +28,7 @@ export interface Theme {
 }
 
 /** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
-export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'sidebar' | 'help';
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'sidebar' | 'help';
 /** What the page is showing, so the menu bar can tick and dim its commands. */
 export interface MenuState {
   list: boolean;
@@ -38,6 +38,10 @@ export interface MenuState {
   file: boolean;
   /** The preview can be fitted in view. */
   fit: boolean;
+  /** Two models are on show, next to each other. */
+  comparing: boolean;
+  /** The file on show is a model that another one can be put next to. */
+  compare: boolean;
 }
 
 export interface SpreadResult {

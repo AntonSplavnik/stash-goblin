@@ -80,7 +80,7 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
-const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false };
+const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, comparing: false, compare: false };
 let menuState = NOTHING_SHOWN;
 
 /** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
@@ -94,6 +94,10 @@ function updateMenu(state: MenuState): void {
   for (const id of ['open', 'reveal', 'copy-path'] as const) enable(id, !!window && state.file);
   for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
   enable('fit', !!window && state.fit);
+  enable('compare', !!window && (state.compare || state.comparing));
+  enable('swap-sides', !!window && state.comparing);
+  const compare = menu?.getMenuItemById('compare');
+  if (compare) compare.checked = state.comparing;
   const layout = menu?.getMenuItemById(state.list ? 'list' : 'grid');
   if (layout) layout.checked = true;
   // The name of a menu item can't change, so there are two and one is hidden.
@@ -150,6 +154,8 @@ function buildMenu(): void {
         { ...command('sidebar', 'Show Sidebar', 'Ctrl+Cmd+S'), id: 'show-sidebar', acceleratorWorksWhenHidden: false },
         { type: 'separator' },
         command('fit', 'Fit Preview in View'),
+        { ...command('compare', 'Compare Models', 'Shift+Cmd+C'), type: 'checkbox' },
+        command('swap-sides', 'Swap Sides'),
         { type: 'separator' },
         { label: 'Appearance', submenu: [look('system', 'Use System Setting'), look('light', 'Light'), look('dark', 'Dark')] },
         { type: 'separator' },
@@ -268,7 +274,8 @@ function handle(): void {
   on('undo-spread', () => library.undoSpread());
   on('rescan', rescan);
   on('add-roots', chooseRoots);
-  on('set-menu', ({ list, sidebar, file, fit }: MenuState) => updateMenu({ list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit }));
+  on('set-menu', ({ list, sidebar, file, fit, comparing, compare }: MenuState) =>
+    updateMenu({ list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit, comparing: !!comparing, compare: !!compare }));
   // Takes a path, but only one of the library's own folders that can't be found.
   on('locate-root', async (path: string) => {
     const root = library.roots().find((r) => r.path === path && r.missing);

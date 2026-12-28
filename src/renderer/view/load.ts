@@ -32,6 +32,8 @@ export interface LoadedModel {
   bonesOnly: boolean;
   /** Names of textures the model asks for that aren't in the library. */
   missing: string[];
+  /** How many metres one of its units is. Undefined if the file doesn't say. */
+  metres?: number;
 }
 
 /** The file is fine but has nothing in it. Exporters leave these behind for objects that only held settings. */
@@ -67,7 +69,14 @@ export async function loadModel(url: string, ext: string, renderer: WebGLRendere
     clips: clips.filter((c) => c.tracks.length),
     bonesOnly: !meshes,
     missing: [...textures.missing, ...lost],
+    metres: metresPerUnit(root, ext),
   };
+}
+
+/** FBX files name their unit in centimetres. glTF is always in metres, and three turns DAE and USDZ into metres. */
+export function metresPerUnit(root: Object3D, ext: string): number | undefined {
+  if (ext === 'fbx') return root.userData.unitScaleFactor > 0 ? root.userData.unitScaleFactor / 100 : undefined;
+  return ['glb', 'gltf', 'vrm', 'dae', 'usdz'].includes(ext) ? 1 : undefined;
 }
 
 /** Some motion capture files animate a tree of plain nodes. Treat those as the skeleton. */

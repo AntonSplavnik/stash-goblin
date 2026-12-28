@@ -1,4 +1,4 @@
-import { BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { type Box3, BoxHelper, type Material, type Mesh, type Object3D, Raycaster, Spherical, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { type Asset, type Look as ChosenLook, PLAIN_LOOK } from '../../shared/types.ts';
 import { choice, divider, h, icon, number, onOff, onTheme, option, plural, remembered, themeColor, tool, toolToggle } from '../ui/dom.ts';
@@ -18,12 +18,12 @@ import type { Shown, View } from './view.ts';
 const TURN = Math.PI / 24;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-const SHADING = ['Textured', 'Clay', 'Wireframe'] as const;
-type Shading = (typeof SHADING)[number];
-const SHADING_ICONS = { Textured: 'textured', Clay: 'clay', Wireframe: 'wireframe' } as const;
+export const SHADING = ['Textured', 'Clay', 'Wireframe'] as const;
+export type Shading = (typeof SHADING)[number];
+export const SHADING_ICONS = { Textured: 'textured', Clay: 'clay', Wireframe: 'wireframe' } as const;
 
 const keepInPlace = remembered('keepInPlace', true);
-const showGrid = remembered('showGrid', true);
+export const showGrid = remembered('showGrid', true);
 const speedSetting = remembered('speed', 1);
 const loopSetting = remembered('loopAnimation', true);
 const lookSetting = remembered<Look>('look', 'Character');
@@ -31,6 +31,12 @@ const lookSetting = remembered<Look>('look', 'Character');
 const castSetting = remembered<number[]>('characters', []);
 const playOnSetting = remembered<number>('playOn', 0);
 const OWN_BODY = 'own';
+
+/** Where the camera is, measured from where it would be with the model fitted in view, so another model can be seen the same way. */
+export interface Place {
+  offset: Vector3;
+  pan: Vector3;
+}
 
 /** Orbit, zoom and pan around a model, and play its animations. */
 export class ModelView implements View {
@@ -63,6 +69,12 @@ export class ModelView implements View {
   private followed = 0;
   private dirty = true;
   private refit = false;
+  /** Fitting again after a change of size keeps the angle and zoom. */
+  private keepPlace = false;
+  /** In a comparison at one scale: the space to show, in metres, which both models fit in. */
+  room: Vector3 | null = null;
+  /** In a comparison with linked views: the other model leads, so this one doesn't spin by itself. */
+  follows = false;
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -130,6 +142,7 @@ export class ModelView implements View {
     this.chosen = latest?.look ?? PLAIN_LOOK;
     this.paint = new Paint(model.root, asset.ext, this.renderer);
     const facts = describeModel(model.root, rig.poseBounds());
+    const { x, y, z } = facts.size.multiplyScalar(model.metres ?? 1);
     rig.setTurn(this.chosen.turn);
     await this.paint.apply(this.chosen);
     if (!current()) {
@@ -166,6 +179,8 @@ export class ModelView implements View {
     const missing = [...model.missing, ...this.paint.missing];
     return {
       details,
+      // Standing the model upright swaps its height and depth.
+      size: model.bonesOnly ? undefined : { sides: this.chosen.turn % 2 ? [x, z, y] : [x, y, z], known: model.metres !== undefined },
       warning: missing.length ? `Can’t find ${plural(missing.length, 'texture')}: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` : '',
     };
   }
@@ -187,13 +202,99 @@ export class ModelView implements View {
   frame(): void {
     if (!this.rig) return;
     const size = this.renderer.getSize(new Vector2());
-    this.stage.fit(this.rig.bounds(), size.x / Math.max(1, size.y));
+    this.box = this.rig.bounds();
+    this.stage.fit(this.box, size.x / Math.max(1, size.y), undefined, this.room?.clone().divideScalar(this.metres));
     this.stage.showFloor(showGrid.get(), true);
     this.controls.target.copy(this.stage.target);
     this.followed = 0;
     this.follow();
     this.controls.update();
     this.dirty = true;
+  }
+
+  /** The space the model took up when it was last fitted in view. */
+  private box: Box3 | null = null;
+
+  private get metres(): number {
+    return this.rig?.model.metres ?? 1;
+  }
+
+  /** How big the model is over its whole clip, in metres as far as the file says. Null if there's none on show. */
+  get size(): Vector3 | null {
+    return this.rig && this.box ? this.box.getSize(new Vector3()).multiplyScalar(this.metres) : null;
+  }
+
+  get place(): Place {
+    const { stage, controls } = this;
+    const pan = controls.target.clone().sub(stage.target);
+    pan.y -= this.followed;
+    return {
+      offset: stage.camera.position.clone().sub(controls.target).divideScalar(stage.distance),
+      pan: pan.divideScalar(stage.distance),
+    };
+  }
+
+  set place({ offset, pan }: Place) {
+    const { stage, controls } = this;
+    controls.target.copy(stage.target).addScaledVector(pan, stage.distance);
+    controls.target.y += this.followed;
+    stage.camera.position.copy(controls.target).addScaledVector(offset, stage.distance);
+    stage.camera.lookAt(controls.target);
+    this.dirty = true;
+  }
+
+  /** A comparison takes this view over, or gives it back. The model stays loaded and is seen from the same side. */
+  handOver(): void {
+    this.closePainter();
+    this.room = null;
+    this.follows = false;
+    this.refit = this.keepPlace = true;
+    this.buildTools();
+  }
+
+  get shadingNow(): Shading {
+    return this.shading;
+  }
+
+  setShading(shading: Shading): void {
+    this.shading = shading;
+    this.shade();
+  }
+
+  setGrid(on: boolean): void {
+    showGrid.set(on);
+    this.stage.showFloor(on, true);
+    this.dirty = true;
+  }
+
+  /** Whether there's a skeleton to draw over the model. */
+  get hasSkeleton(): boolean {
+    return !!this.rig && !this.rig.model.bonesOnly && this.rig.hasBones;
+  }
+
+  get bonesShown(): boolean {
+    return this.hasSkeleton && !!this.rig!.bones;
+  }
+
+  setBones(on: boolean): void {
+    if (this.hasSkeleton) this.rig!.showBones(on);
+    this.dirty = true;
+  }
+
+  get isSpinning(): boolean {
+    return this.spinning;
+  }
+
+  setSpin(on: boolean): void {
+    this.spinning = on;
+  }
+
+  get canPlay(): boolean {
+    return !!this.rig?.clip;
+  }
+
+  get isPlaying(): boolean {
+    return this.player.isPlaying;
   }
 
   /** Moves the camera up or down with a character that climbs or falls a long way. */
@@ -234,8 +335,10 @@ export class ModelView implements View {
     this.stage.camera.updateProjectionMatrix();
     this.dirty = true;
     if (!this.refit) return;
-    this.refit = false;
+    const place = this.keepPlace && this.rig ? this.place : null;
+    this.refit = this.keepPlace = false;
     this.frame();
+    if (place) this.place = place;
   }
 
   tick(now: number): void {
@@ -249,7 +352,7 @@ export class ModelView implements View {
       this.seek(ended ? rig.duration : time % rig.duration);
       if (ended) player.setPlaying(false);
     }
-    this.controls.autoRotate = this.spinning;
+    this.controls.autoRotate = this.spinning && !this.follows;
     this.controls.update(step);
     if (!this.dirty) return;
     this.dirty = false;
@@ -451,24 +554,12 @@ export class ModelView implements View {
     if (!rig || !asset) return;
     const tools: Node[] = [];
     if (!rig.model.bonesOnly) {
-      tools.push(choice('Shading', SHADING, this.shading, (s) => {
-        this.shading = s;
-        this.shade();
-      }, SHADING_ICONS), divider());
+      tools.push(choice('Shading', SHADING, this.shading, (s) => this.setShading(s), SHADING_ICONS), divider());
     }
-    tools.push(toolToggle('floor', 'Grid', showGrid.get(), (on) => {
-      showGrid.set(on);
-      this.stage.showFloor(on, true);
-      this.dirty = true;
-    }));
-    if (!rig.model.bonesOnly && rig.hasBones) {
-      tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', !!rig.bones, (on) => {
-        rig.showBones(on);
-        this.dirty = true;
-      }));
-    }
+    tools.push(toolToggle('floor', 'Grid', showGrid.get(), (on) => this.setGrid(on)));
+    if (this.hasSkeleton) tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', this.bonesShown, (on) => this.setBones(on)));
     tools.push(
-      toolToggle('spin', 'Spin: turn the model slowly', this.spinning, (on) => (this.spinning = on)),
+      toolToggle('spin', 'Spin: turn the model slowly', this.spinning, (on) => this.setSpin(on)),
       divider(),
       tool('frame', 'Fit in view', () => this.frame(), 'F'),
     );

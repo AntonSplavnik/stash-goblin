@@ -1,5 +1,6 @@
 import type { Category, Command, Query, QueryResult, Root, Sort } from '../shared/types.ts';
 import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
+import { canCompare } from './ui/compare.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
@@ -22,6 +23,8 @@ const listView = remembered('listView', cardSize.get() < SMALLEST_CARD);
 if (cardSize.get() < SMALLEST_CARD) cardSize.set(128);
 const sortSetting = remembered<Sort>('sort', 'folder');
 const viewerWidth = remembered('viewerWidth', 0.42);
+/** Two models need more room than one, so a comparison has a width of its own. */
+const compareWidth = remembered('compareWidth', 0.6);
 
 // Opens where you left off.
 const lastCategory = remembered<Category>('category', 'all');
@@ -35,8 +38,15 @@ const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category,
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
+grid.onAdd = (asset) => {
+  if (canCompare(asset) && asset.id !== viewer.asset?.id && !viewer.isComparing) viewer.toggleCompare();
+};
 grid.onOpen = (id) => void window.stash.open(id);
-viewer.onShow = tellMenu;
+viewer.onShow = () => {
+  drawViewerWidth();
+  grid.mark(viewer.isComparing ? viewer.asset?.id ?? 0 : 0, viewer.held?.id ?? 0);
+  tellMenu();
+};
 
 // ---- toolbar
 
@@ -247,7 +257,7 @@ function noticeMissing(roots: Root[]): void {
   if (!fresh.length) return;
   const [root] = fresh;
   // The file on show can't be opened any more, so don't leave it there looking usable.
-  if (viewer.asset && fresh.some((r) => inside(viewer.asset!.path, r.path))) viewer.show(null);
+  viewer.forget((asset) => fresh.some((r) => inside(asset.path, r.path)));
   toast(fresh.length > 1 ? `Can’t find ${plural(fresh.length, 'library folder')}. They were moved, renamed or deleted.` : `Can’t find “${root.name}”. It was moved, renamed or deleted.`, {
     label: 'Show',
     run: () => sidebar.setFolder(root.path),
@@ -260,7 +270,7 @@ window.stash.onRelocated(({ from, to }) => {
     ? `“${oldName}” moved to ${tidyPath(to.slice(0, -newName!.length - 1))}. The library moved with it.`
     : `“${oldName}” is now called “${newName}”. The library followed it.`);
   if (query.folder && inside(query.folder, from)) sidebar.setFolder(to + query.folder.slice(from.length));
-  if (viewer.asset && inside(viewer.asset.path, from)) viewer.renamed();
+  if (viewer.assets.some((asset) => inside(asset.path, from))) viewer.renamed();
 });
 
 window.stash.onChanged(async () => {
@@ -294,7 +304,7 @@ function find(): void {
 
 /** The menu bar ticks how the files are shown, and dims what there's nothing to use on. */
 function tellMenu(): void {
-  void window.stash.setMenu({ list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit });
+  void window.stash.setMenu({ list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit, comparing: viewer.isComparing, compare: viewer.canCompare });
 }
 
 const COMMANDS: Record<Command, () => void> = {
@@ -305,6 +315,8 @@ const COMMANDS: Record<Command, () => void> = {
   open: () => void viewer.act('open'),
   reveal: () => void viewer.act('reveal'),
   'copy-path': () => void viewer.act('copy-path'),
+  compare: () => viewer.toggleCompare(),
+  'swap-sides': () => viewer.swapSides(),
   sidebar: toggleSidebar,
   help: showHelp,
 };
@@ -331,17 +343,20 @@ addEventListener('keydown', (e) => {
 // ---- resizing the preview
 
 const divider = document.getElementById('divider')!;
+const widthNow = () => (viewer.isComparing ? compareWidth : viewerWidth);
 function setViewerWidth(fraction: number): void {
-  const width = Math.min(0.7, Math.max(0.22, fraction));
-  document.body.style.setProperty('--viewer', `${width * 100}vw`);
-  viewerWidth.set(width);
+  widthNow().set(Math.min(0.7, Math.max(0.22, fraction)));
+  drawViewerWidth();
 }
-setViewerWidth(viewerWidth.get());
+function drawViewerWidth(): void {
+  document.body.style.setProperty('--viewer', `${widthNow().get() * 100}vw`);
+}
+drawViewerWidth();
 divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId);
 divider.onpointermove = (e) => e.buttons && setViewerWidth(1 - e.clientX / innerWidth);
 divider.onkeydown = (e) => {
-  if (e.key === 'ArrowLeft') setViewerWidth(viewerWidth.get() + 0.02);
-  else if (e.key === 'ArrowRight') setViewerWidth(viewerWidth.get() - 0.02);
+  if (e.key === 'ArrowLeft') setViewerWidth(widthNow().get() + 0.02);
+  else if (e.key === 'ArrowRight') setViewerWidth(widthNow().get() - 0.02);
 };
 
 window.stash.roots().then((roots) => {

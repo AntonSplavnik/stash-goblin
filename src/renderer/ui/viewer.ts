@@ -1,12 +1,14 @@
 import { WebGLRenderer } from 'three';
 import { PICTURE_ONLY } from '../../shared/formats.ts';
-import type { Asset, Command, Root } from '../../shared/types.ts';
+import type { Asset, Command } from '../../shared/types.ts';
 import { SoundView } from '../view/audio.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
-import { EmptyModel } from '../view/load.ts';
 import type { Shown, View } from '../view/view.ts';
-import { fileSize, h, inside, tool } from './dom.ts';
+import { canCompare, Comparison } from './compare.ts';
+import { fileSize, h, tool } from './dom.ts';
+import { explainFailure } from './problem.ts';
+import { steer } from './steer.ts';
 import { welcomeTips } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -34,29 +36,44 @@ export class Viewer {
   private warning = h('p', { class: 'warning' });
   /** Settings and details under the preview. */
   private inspector = h('div', { class: 'inspector' });
+  private compareButton = tool('compare', 'Compare with another model', () => this.toggleCompare(), '⇧⌘C');
   private actions = this.fileActions();
-  private renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  private renderer = makeRenderer();
   private models: ModelView;
   private textures: TextureView;
   private sounds = new SoundView();
   private view: View | null = null;
   private shown: Asset | null = null;
+  /** What was found out about the file on show. Null until its preview is ready. */
+  private facts: Shown | null = null;
+  private comparison: Comparison;
+  /** The parts of the single preview, which a comparison takes the place of. */
+  private single: HTMLElement[];
+  private parent: HTMLElement;
   private turn = 0;
 
   constructor(parent: HTMLElement) {
-    this.renderer.setPixelRatio(devicePixelRatio);
-    this.renderer.setClearColor(0, 0);
+    this.parent = parent;
     this.models = new ModelView(this.renderer);
     this.textures = new TextureView(this.renderer);
     this.screen.append(this.renderer.domElement, this.sounds.canvas, this.message);
-    this.screen.onkeydown = (e) => this.move(e);
-    parent.append(
+    this.screen.onkeydown = (e) => void steer(this.view, e);
+    this.single = [
       h('header', { class: 'title' }, h('div', { class: 'names' }, this.name, this.path), this.actions),
       this.stage, this.bar, this.inspector,
-    );
+    ];
+    parent.append(...this.single);
+    // Two canvases can't share a renderer, so a comparison has one more, made the first time it's needed.
+    this.comparison = new Comparison(this.models, this.renderer, () => {
+      const renderer = makeRenderer();
+      return { view: new ModelView(renderer), renderer };
+    });
+    this.comparison.onChange = () => this.onShow();
+    this.comparison.onDone = () => this.toggleCompare();
     new ResizeObserver(() => this.resize()).observe(this.screen);
     const loop = (now: number) => {
-      this.view?.tick(now);
+      if (this.comparison.isOpen) this.comparison.tick(now);
+      else this.view?.tick(now);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -64,10 +81,17 @@ export class Viewer {
   }
 
   async show(asset: Asset | null): Promise<void> {
+    if (this.comparison.isOpen) {
+      if (asset) return this.comparison.show(asset);
+      this.endCompare();
+    }
     const turn = ++this.turn;
     const current = () => turn === this.turn;
     this.shown = asset;
+    this.facts = null;
     this.actions.hidden = !asset;
+    this.compareButton.hidden = !canCompare(asset);
+    this.compareButton.disabled = true;
     this.title(asset);
     this.onShow();
     if (!asset) {
@@ -87,19 +111,20 @@ export class Viewer {
       if (!shown || !current()) return;
       this.say('');
       this.screen.classList.remove('empty');
+      this.facts = shown;
+      this.compareButton.disabled = false;
       this.describe(asset, shown);
       this.showControls(true);
       this.onShow();
     } catch (e) {
       if (!current()) return;
       console.warn('Preview failed', asset.path, e);
-      const roots = await window.stash.roots();
+      const problem = await explainFailure(asset, e, 'Use Open, at the top.');
       if (!current()) return;
       view.clear();
       this.showControls(false);
       this.screen.classList.add('empty');
-      const away = roots.find((r) => (r.offline || r.missing) && inside(asset.path, r.path));
-      this.say(away ? this.unreachable(away) : this.explain(e));
+      this.say(problem);
       this.describe(asset, { details: [] });
       this.onShow();
     } finally {
@@ -109,16 +134,80 @@ export class Viewer {
 
   /** Whether there's a preview that can be fitted in view. */
   get canFit(): boolean {
+    if (this.comparison.isOpen) return this.comparison.canFit;
     return !!this.shown && !!this.view?.frame && !this.screen.classList.contains('empty');
   }
 
-  /** The file on show. */
+  /** The file on show. In a comparison, the one that the next selected file replaces. */
   get asset(): Asset | null {
-    return this.shown;
+    return this.comparison.isOpen ? this.comparison.asset : this.shown;
+  }
+
+  /** Every file on show: one, two in a comparison, or none. */
+  get assets(): Asset[] {
+    return this.comparison.isOpen ? this.comparison.assets : this.shown ? [this.shown] : [];
+  }
+
+  /** The model that stays in a comparison while others are selected. */
+  get held(): Asset | null {
+    return this.comparison.isOpen ? this.comparison.held : null;
+  }
+
+  get isComparing(): boolean {
+    return this.comparison.isOpen;
+  }
+
+  /** Whether the file on show is a model that another one can be put next to. */
+  get canCompare(): boolean {
+    return canCompare(this.shown) && !!this.facts;
+  }
+
+  /** Puts another model next to the one on show, or goes back to one. */
+  toggleCompare(): void {
+    if (this.comparison.isOpen) {
+      const { asset } = this.comparison;
+      const kept = this.endCompare();
+      if (asset && kept) {
+        this.shown = asset;
+        this.facts = kept;
+        this.title(asset);
+        this.describe(asset, kept);
+        this.onShow();
+      } else void this.show(asset);
+    } else if (this.shown && this.facts && this.canCompare) {
+      for (const part of this.single) part.remove();
+      this.parent.append(this.comparison.element);
+      this.comparison.open(this.shown, this.facts);
+    } else return;
+    // The button that was pressed is gone, so the keyboard carries on in the preview.
+    if (document.activeElement === document.body) this.parent.querySelector<HTMLElement>('.screen')?.focus();
+  }
+
+  swapSides(): void {
+    this.comparison.swap();
+  }
+
+  /** Takes files off that can't be reached any more, so they aren't left there looking usable. */
+  forget(gone: (asset: Asset) => boolean): void {
+    if (this.assets.some(gone) && !(this.comparison.isOpen && this.comparison.forget(gone))) void this.show(null);
+  }
+
+  /** Brings the single preview back. Returns the details of the model in it, or null if it's not the right one. */
+  private endCompare(): Shown | null {
+    const kept = this.comparison.close();
+    this.parent.append(...this.single);
+    this.screen.prepend(this.renderer.domElement);
+    this.bar.replaceChildren(this.models.transport);
+    if (!kept) {
+      this.screen.classList.add('empty');
+      this.showControls(false);
+    }
+    return kept;
   }
 
   /** The file on show is somewhere else now, because its folder moved. The preview stays as it is. */
   async renamed(): Promise<void> {
+    if (this.comparison.isOpen) await this.comparison.renamed();
     const { shown } = this;
     const [latest] = shown ? await window.stash.assets([shown.id]) : [];
     if (!latest || this.shown !== shown) return;
@@ -136,6 +225,7 @@ export class Viewer {
 
   /** Returns true if the key did something. */
   key(key: string): boolean {
+    if (this.comparison.isOpen) return this.comparison.key(key);
     if (key === ' ' && this.view?.togglePlay) this.view.togglePlay();
     else if (key === 'f' && this.view?.frame) this.view.frame();
     else return false;
@@ -156,6 +246,7 @@ export class Viewer {
     const open = h('button', { class: 'button', title: 'Open in the default app (⌘O)' }, 'Open');
     open.onclick = () => void this.act('open');
     return h('div', { class: 'actions' },
+      this.compareButton,
       open,
       tool('folder', 'Show in Finder', () => void this.act('reveal'), '⇧⌘R'),
       tool('copy', 'Copy path', () => void this.act('copy-path'), '⌥⌘C'));
@@ -163,49 +254,12 @@ export class Viewer {
 
   /** Does something with the file on show, from its buttons or the menu bar. */
   async act(action: Extract<Command, 'open' | 'reveal' | 'copy-path'>): Promise<void> {
-    const { shown } = this;
+    const shown = this.asset;
     if (!shown) return;
     if (action === 'open') return window.stash.open(shown.id);
     if (action === 'reveal') return window.stash.reveal(shown.id);
     await window.stash.copyPath(shown.id);
     toast('Path copied');
-  }
-
-  private explain(e: unknown): HTMLElement {
-    const empty = e instanceof EmptyModel;
-    return h('div', { class: 'problem' },
-      h('h2', {}, empty ? 'This file is empty' : 'Unable to preview this file'),
-      h('p', {}, e instanceof Error ? e.message : ''),
-      h('p', {}, empty
-        ? 'The model it points to is often in another folder, such as “Mesh”. Try searching for part of its name.'
-        : 'Another app may still open it. Use Open, at the top.'));
-  }
-
-  /** The file is fine, but its folder can't be reached right now. */
-  private unreachable(root: Root): HTMLElement {
-    if (root.offline) {
-      return h('div', { class: 'problem' },
-        h('h2', {}, 'The drive isn’t connected'),
-        h('p', {}, `“${root.name}” is on a drive that’s unplugged. Connect it to preview this file. The library shows it again by itself.`));
-    }
-    const locate = h('button', { class: 'primary' }, 'Locate folder…');
-    locate.onclick = () => void window.stash.locateRoot(root.path);
-    return h('div', { class: 'problem' },
-      h('h2', {}, `Can’t find “${root.name}”`),
-      h('p', {}, 'The library folder this file was in was moved, renamed or deleted.'),
-      locate);
-  }
-
-  /** Arrow keys and zoom keys, so the preview doesn't need a mouse. */
-  private move(e: KeyboardEvent): void {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target !== this.screen) return;
-    const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (step[e.key] && this.view?.nudge) this.view.nudge(...step[e.key]);
-    else if ((e.key === '+' || e.key === '=') && this.view?.zoom) this.view.zoom(1.2);
-    else if ((e.key === '-' || e.key === '_') && this.view?.zoom) this.view.zoom(1 / 1.2);
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
   }
 
   private use(view: View | null): void {
@@ -247,4 +301,11 @@ export class Viewer {
     // Resizing clears the canvas, so draw again before the browser paints it blank.
     this.view?.tick(performance.now());
   }
+}
+
+function makeRenderer(): WebGLRenderer {
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setClearColor(0, 0);
+  return renderer;
 }
