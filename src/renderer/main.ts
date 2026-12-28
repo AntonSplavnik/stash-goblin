@@ -1,4 +1,4 @@
-import { type Category, type Command, type Lighting, LIGHTINGS, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
+import { type Category, type Command, type Lighting, LIGHTINGS, type MenuEntry, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
 import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
 import { canCompare } from './ui/compare.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
@@ -27,9 +27,11 @@ const listView = remembered('listView', cardSize.get() < SMALLEST_CARD);
 if (cardSize.get() < SMALLEST_CARD) cardSize.set(128);
 const sortSetting = remembered<Sort>('sort', 'folder');
 const reversedSetting = remembered('sortReversed', false);
-const viewerWidth = remembered('viewerWidth', 0.42);
+const VIEWER_WIDTH = 0.42;
+const COMPARE_WIDTH = 0.6;
+const viewerWidth = remembered('viewerWidth', VIEWER_WIDTH);
 /** Two models need more room than one, so a comparison has a width of its own. */
-const compareWidth = remembered('compareWidth', 0.6);
+const compareWidth = remembered('compareWidth', COMPARE_WIDTH);
 
 // Opens where you left off.
 const lastCategory = remembered<Category>('category', 'all');
@@ -45,13 +47,39 @@ const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category,
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
+// Command-click adds a model to the ones on show, or takes it off again, as it does with a selection in Finder.
 grid.onAdd = (asset) => {
-  if (canCompare(asset) && asset.id !== viewer.asset?.id && !viewer.isComparing) viewer.toggleCompare();
+  if (!canCompare(asset)) return true;
+  if (viewer.assets.some((a) => a.id === asset.id)) {
+    viewer.closeModel(asset.id);
+    return false;
+  }
+  if (viewer.isComparing && !viewer.canAdd) {
+    toast('There’s no room for another model');
+    return false;
+  }
+  viewer.addModel();
+  return true;
+};
+grid.onMenu = async (asset) => {
+  const { assets } = viewer;
+  const shown = assets.some((a) => a.id === asset.id);
+  const own: MenuEntry[] = [];
+  if (viewer.isComparing && shown) own.push({ id: 'close', label: 'Remove from Comparison' });
+  else if (canCompare(asset) && !shown && viewer.canAdd) {
+    own.push({ id: 'add', label: viewer.isComparing ? 'Add to Comparison' : `Compare with “${viewer.asset!.name}”` });
+  }
+  const chosen = await window.stash.menu(asset.id, [own]);
+  if (chosen === 'close') viewer.closeModel(asset.id);
+  else if (chosen === 'add') {
+    viewer.addModel();
+    void viewer.show(asset);
+  }
 };
 grid.onOpen = (id) => void window.stash.open(id);
 viewer.onShow = () => {
   drawViewerWidth();
-  grid.mark(viewer.isComparing ? viewer.asset?.id ?? 0 : 0, viewer.held?.id ?? 0);
+  grid.mark(viewer.selected?.id ?? 0, viewer.held.map((a) => a.id));
   tellMenu();
 };
 
@@ -347,7 +375,7 @@ function find(): void {
 function tellMenu(): void {
   void window.stash.setMenu({
     list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit,
-    lighting: lightingNow(), lit: viewer.isLit, comparing: viewer.isComparing, compare: viewer.canCompare,
+    lighting: lightingNow(), lit: viewer.isLit, comparing: viewer.isComparing, compare: viewer.canCompare, add: viewer.canAdd, uneven: viewer.isUneven,
   });
 }
 
@@ -361,6 +389,9 @@ const COMMANDS: Record<Command, () => void> = {
   'copy-path': () => void viewer.act('copy-path'),
   compare: () => viewer.toggleCompare(),
   'swap-sides': () => viewer.swapSides(),
+  'add-model': () => viewer.addModel(),
+  'close-model': () => viewer.closeModel(),
+  'even-widths': () => viewer.evenWidths(),
   sidebar: toggleSidebar,
   help: showHelp,
   ...(Object.fromEntries(LIGHTINGS.map((l) => [`light:${l}`, () => setLighting(l)])) as Record<`light:${Lighting}`, () => void>),
@@ -400,6 +431,8 @@ function drawViewerWidth(): void {
 drawViewerWidth();
 divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId);
 divider.onpointermove = (e) => e.buttons && setViewerWidth(1 - e.clientX / innerWidth);
+divider.title = 'Drag to resize. Double-click for the usual width.';
+divider.ondblclick = () => setViewerWidth(viewer.isComparing ? COMPARE_WIDTH : VIEWER_WIDTH);
 divider.onkeydown = (e) => {
   if (e.key === 'ArrowLeft') setViewerWidth(widthNow().get() + 0.02);
   else if (e.key === 'ArrowRight') setViewerWidth(widthNow().get() - 0.02);

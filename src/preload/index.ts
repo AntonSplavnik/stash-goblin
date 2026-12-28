@@ -1,6 +1,6 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from 'electron';
 import type {
-  Appearance, Asset, Command, Folder, Look, MenuState, Query, Theme, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
+  Appearance, Asset, Command, Folder, Look, MenuEntry, MenuState, Query, Theme, QueryResult, Relocated, Root, SpreadResult, ThumbJob, ThumbResult, ThumbUpdate,
 } from '../shared/types.ts';
 
 const listen = <T>(channel: string) => (run: (data: T) => void): void => {
@@ -25,7 +25,8 @@ const api = {
   spreadPaint: (id: number): Promise<SpreadResult> => ipcRenderer.invoke('spread-paint', id),
   undoSpread: (): Promise<void> => ipcRenderer.invoke('undo-spread'),
   drag: (id: number): Promise<void> => ipcRenderer.invoke('drag', id),
-  menu: (id: number): Promise<void> => ipcRenderer.invoke('menu', id),
+  /** Opens a right-click menu with the commands for a file (0 for none), then the page's own groups. Gives the id of the page's command that was chosen, or ''. */
+  menu: (id: number, groups: MenuEntry[][] = []): Promise<string> => ipcRenderer.invoke('menu', id, groups),
   open: (id: number): Promise<void> => ipcRenderer.invoke('open', id),
   copyPath: (id: number): Promise<void> => ipcRenderer.invoke('copy-path', id),
   reveal: (id: number): Promise<void> => ipcRenderer.invoke('reveal', id),

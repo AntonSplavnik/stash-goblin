@@ -2,24 +2,25 @@ import type { Shown } from '../view/view.ts';
 
 export interface Row {
   label: string;
-  values: [string, string];
-  /** Both models are on show and don't have the same value. */
+  /** One for each model, in the same order. */
+  values: string[];
+  /** At least two models are on show, and not all of them have the same value. */
   differs: boolean;
 }
 
 /** Details come in this order, whichever model has them. */
 const ORDER = ['Format', 'File size', 'Size', 'Triangles', 'Vertices', 'Materials', 'Textures', 'Bones', 'Clips'];
 
-/** Lines up the details of two models. Null stands for a side with nothing on it, which leaves its column empty. */
-export function compareDetails(left: [string, string][] | null, right: [string, string][] | null): Row[] {
-  const [a, b] = [left, right].map((rows) => rows && new Map(rows));
-  const labels = [...new Set([...(a?.keys() ?? []), ...(b?.keys() ?? [])])];
+/** Lines up the details of several models. Null stands for a side with nothing on it, which leaves its column empty. */
+export function compareDetails(models: ([string, string][] | null)[]): Row[] {
+  const sides = models.map((rows) => rows && new Map(rows));
+  const labels = [...new Set(sides.flatMap((side) => [...(side?.keys() ?? [])]))];
   const place = (label: string) => (ORDER.indexOf(label) + 1 || ORDER.length + 1);
   labels.sort((x, y) => place(x) - place(y));
   return labels.map((label) => {
     // A model without bones doesn't list any, which is worth saying next to one that has them.
-    const values = [a, b].map((side) => (side ? side.get(label) ?? 'None' : '')) as [string, string];
-    return { label, values, differs: !!a && !!b && values[0] !== values[1] };
+    const values = sides.map((side) => (side ? side.get(label) ?? 'None' : ''));
+    return { label, values, differs: new Set(values.filter((_, i) => sides[i])).size > 1 };
   });
 }
 

@@ -99,9 +99,10 @@ export class Stage {
 
   /**
    * Scales the floor and light to the model, and points the camera at it. `room` is the space to show, standing on the
-   * same floor: the model's own size, or more to see it at the same scale as a bigger one.
+   * same floor: the model's own size, or more to see it at the same scale as a bigger one. `shape` is the width to height
+   * that has to fit it, if that's not the camera's own.
    */
-  fit(box: Box3, aspect: number, margin = 1.12, room = box.getSize(new Vector3())): void {
+  fit(box: Box3, aspect: number, margin = 1.12, room = box.getSize(new Vector3()), shape = aspect): void {
     const center = box.getCenter(new Vector3());
     const own = Math.max(box.getSize(new Vector3()).length() / 2, 1e-5);
     const radius = Math.max(room.length() / 2, 1e-5);
@@ -125,7 +126,7 @@ export class Stage {
     this.camera.near = radius / 100;
     this.camera.far = radius * 60;
     this.target.set(center.x, box.min.y + room.y / 2, center.z);
-    this.distance = this.reach(room, margin);
+    this.distance = this.reach(room, margin, shape);
     this.camera.position.copy(this.target).addScaledVector(VIEW, this.distance);
     this.camera.lookAt(this.target);
     this.camera.updateProjectionMatrix();
@@ -137,7 +138,7 @@ export class Stage {
   }
 
   /** The closest distance at which every corner of the box is still in view. */
-  private reach(size: Vector3, margin: number): number {
+  private reach(size: Vector3, margin: number, aspect: number): number {
     const back = VIEW;
     const right = new Vector3(0, 1, 0).cross(back).normalize();
     const up = back.clone().cross(right);
@@ -146,7 +147,7 @@ export class Stage {
     const corner = new Vector3();
     for (let i = 0; i < 8; i++) {
       corner.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).multiply(size);
-      const reach = Math.max(Math.abs(corner.dot(up)) / tan, Math.abs(corner.dot(right)) / (tan * this.camera.aspect));
+      const reach = Math.max(Math.abs(corner.dot(up)) / tan, Math.abs(corner.dot(right)) / (tan * aspect));
       distance = Math.max(distance, reach + corner.dot(back));
     }
     return Math.max(distance, size.length() * 0.3, 1e-4);

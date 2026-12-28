@@ -9,7 +9,7 @@ import type { Shown, View } from '../view/view.ts';
 import { canCompare, Comparison } from './compare.ts';
 import { fileSize, h, tool } from './dom.ts';
 import { explainFailure } from './problem.ts';
-import { steer } from './steer.ts';
+import { onRightClick, steer } from './steer.ts';
 import { welcomeTips } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -59,12 +59,13 @@ export class Viewer {
     this.textures = new TextureView(this.renderer);
     this.screen.append(this.renderer.domElement, this.sounds.canvas, this.message);
     this.screen.onkeydown = (e) => void steer(this.view, e);
+    onRightClick(this.screen, () => void this.menu());
     this.single = [
       h('header', { class: 'title' }, h('div', { class: 'names' }, this.name, this.path), this.actions),
       this.stage, this.bar, this.inspector,
     ];
     parent.append(...this.single);
-    // Two canvases can't share a renderer, so a comparison has one more, made the first time it's needed.
+    // Two canvases can't share a renderer, so a comparison has one more for each model it adds, made when it's needed.
     this.comparison = new Comparison(this.models, this.renderer, () => {
       const renderer = makeRenderer();
       return { view: new ModelView(renderer), renderer };
@@ -149,14 +150,19 @@ export class Viewer {
     return this.comparison.isOpen ? this.comparison.asset : this.shown;
   }
 
-  /** Every file on show: one, two in a comparison, or none. */
+  /** The file that should be selected in the list. Null leaves the selection as it is. */
+  get selected(): Asset | null {
+    return this.comparison.isOpen ? this.comparison.selected : this.shown;
+  }
+
+  /** Every file on show: one, several in a comparison, or none. */
   get assets(): Asset[] {
     return this.comparison.isOpen ? this.comparison.assets : this.shown ? [this.shown] : [];
   }
 
-  /** The model that stays in a comparison while others are selected. */
-  get held(): Asset | null {
-    return this.comparison.isOpen ? this.comparison.held : null;
+  /** The models that stay in a comparison while others are selected. */
+  get held(): Asset[] {
+    return this.comparison.isOpen ? this.comparison.held : [];
   }
 
   get isComparing(): boolean {
@@ -191,6 +197,45 @@ export class Viewer {
 
   swapSides(): void {
     this.comparison.swap();
+  }
+
+  /** Whether another model fits next to the ones on show. */
+  get canAdd(): boolean {
+    return this.comparison.isOpen ? this.comparison.canAdd : this.canCompare;
+  }
+
+  get isUneven(): boolean {
+    return this.comparison.isUneven;
+  }
+
+  /** Makes room for another model, which starts a comparison if there isn't one. */
+  addModel(): void {
+    if (this.comparison.isOpen) this.comparison.add();
+    else this.toggleCompare();
+  }
+
+  /** Takes a model out of the comparison: this one, or the one that the next selected file would replace. */
+  closeModel(id?: number): void {
+    if (!this.comparison.isOpen) return;
+    if (id === undefined) this.comparison.closeSide();
+    else this.comparison.remove(id);
+  }
+
+  evenWidths(): void {
+    this.comparison.makeEven();
+  }
+
+  /** What can be done with the file on show, on a right-click. */
+  private async menu(): Promise<void> {
+    const { shown } = this;
+    if (!shown) return;
+    const chosen = await window.stash.menu(shown.id, [[
+      ...(this.canFit ? [{ id: 'fit', label: 'Fit in View' }] : []),
+      ...(this.canCompare ? [{ id: 'compare', label: 'Compare with Another Model' }] : []),
+    ]]);
+    if (this.shown !== shown || this.comparison.isOpen) return;
+    if (chosen === 'fit') this.view?.frame?.();
+    else if (chosen === 'compare') this.toggleCompare();
   }
 
   /** Takes files off that can't be reached any more, so they aren't left there looking usable. */

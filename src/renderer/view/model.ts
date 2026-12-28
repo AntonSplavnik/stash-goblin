@@ -72,9 +72,9 @@ export class ModelView implements View {
   private refit = false;
   /** Fitting again after a change of size keeps the angle and zoom. */
   private keepPlace = false;
-  /** In a comparison at one scale: the space to show, in metres, which both models fit in. */
-  room: Vector3 | null = null;
-  /** In a comparison with linked views: the other model leads, so this one doesn't spin by itself. */
+  /** In a comparison at one scale: the space to show, in metres, which all models fit in, and the narrowest shape it has to fit. */
+  room: { size: Vector3; aspect: number } | null = null;
+  /** In a comparison with linked views: another model leads, so this one doesn't spin by itself. */
   follows = false;
 
   constructor(renderer: WebGLRenderer) {
@@ -203,12 +203,12 @@ export class ModelView implements View {
     this.rig = null;
   }
 
-  /** Puts the whole model back in view. */
-  frame(): void {
+  /** Puts the whole model back in view. With `measured`, it hasn't changed since `measure()`, which takes a while for an animation. */
+  frame(measured = false): void {
     if (!this.rig) return;
-    const size = this.renderer.getSize(new Vector2());
-    this.box = this.rig.bounds();
-    this.stage.fit(this.box, size.x / Math.max(1, size.y), undefined, this.room?.clone().divideScalar(this.metres));
+    if (!measured || !this.box) this.measure();
+    const { room } = this;
+    this.stage.fit(this.box!, this.aspect, undefined, room?.size.clone().divideScalar(this.metres), room?.aspect);
     this.stage.showFloor(showGrid.get(), true);
     this.controls.target.copy(this.stage.target);
     this.followed = 0;
@@ -217,8 +217,18 @@ export class ModelView implements View {
     this.dirty = true;
   }
 
-  /** The space the model took up when it was last fitted in view. */
+  /** The space the model took up when it was last measured. */
   private box: Box3 | null = null;
+
+  measure(): void {
+    this.box = this.rig?.bounds() ?? null;
+  }
+
+  /** Width to height of the picture. */
+  get aspect(): number {
+    const size = this.renderer.getSize(new Vector2());
+    return size.x / Math.max(1, size.y);
+  }
 
   private get metres(): number {
     return this.rig?.model.metres ?? 1;

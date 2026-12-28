@@ -13,3 +13,18 @@ export function steer(view: View | null, e: KeyboardEvent): boolean {
   e.stopPropagation();
   return true;
 }
+
+/**
+ * Runs on a right-click or Control-click that doesn't move. Dragging with the right button moves the camera, and macOS
+ * reports the click before it's known which of the two it is, so this waits for the button to come up.
+ */
+export function onRightClick(element: HTMLElement, run: () => void): void {
+  let pressed: { x: number; y: number } | null = null;
+  element.addEventListener('pointerdown', (e) => {
+    pressed = e.button === 2 || (e.button === 0 && e.ctrlKey) ? { x: e.clientX, y: e.clientY } : null;
+  });
+  element.addEventListener('pointerup', (e) => {
+    if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 4) run();
+    pressed = null;
+  });
+}

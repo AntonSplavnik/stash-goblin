@@ -3,10 +3,10 @@ import test from 'node:test';
 import { compareDetails, sizeText } from '../src/renderer/ui/differences.ts';
 
 test('details of two models line up, and the ones that differ are marked', () => {
-  const rows = compareDetails(
+  const rows = compareDetails([
     [['Format', 'FBX'], ['Triangles', '1,200'], ['Materials', '1'], ['Clips', '3']],
     [['Format', 'GLB'], ['Triangles', '1,200'], ['Materials', '1'], ['Bones', '24']],
-  );
+  ]);
   assert.deepEqual(rows, [
     { label: 'Format', values: ['FBX', 'GLB'], differs: true },
     { label: 'Triangles', values: ['1,200', '1,200'], differs: false },
@@ -17,8 +17,16 @@ test('details of two models line up, and the ones that differ are marked', () =>
 });
 
 test('nothing differs from a side that is still empty', () => {
-  assert.deepEqual(compareDetails([['Format', 'FBX']], null), [{ label: 'Format', values: ['FBX', ''], differs: false }]);
-  assert.deepEqual(compareDetails(null, null), []);
+  assert.deepEqual(compareDetails([[['Format', 'FBX']], null]), [{ label: 'Format', values: ['FBX', ''], differs: false }]);
+  assert.deepEqual(compareDetails([null, null]), []);
+});
+
+test('among several models, one that is different is enough, and empty sides don’t count', () => {
+  const rows = compareDetails([[['Format', 'FBX'], ['Materials', '1']], null, [['Format', 'FBX'], ['Materials', '1']], [['Format', 'FBX'], ['Materials', '2']]]);
+  assert.deepEqual(rows, [
+    { label: 'Format', values: ['FBX', '', 'FBX', 'FBX'], differs: false },
+    { label: 'Materials', values: ['1', '', '1', '2'], differs: true },
+  ]);
 });
 
 test('sizes are in metres, in centimetres when small, and plain numbers when the file has no unit', () => {

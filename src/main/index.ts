@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, type Rectangle, screen, session, shell } from 'electron';
-import type { Appearance, Command, Look, MenuState, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
+import type { Appearance, Command, Look, MenuEntry, MenuState, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { APPEARANCES, LIGHTINGS, THUMB_READY } from '../shared/types.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
@@ -80,7 +80,7 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
-const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, lighting: 'Studio', lit: false, comparing: false, compare: false };
+const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, lighting: 'Studio', lit: false, comparing: false, compare: false, add: false, uneven: false };
 let menuState = NOTHING_SHOWN;
 
 /** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
@@ -95,7 +95,9 @@ function updateMenu(state: MenuState): void {
   for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
   enable('fit', !!window && state.fit);
   enable('compare', !!window && (state.compare || state.comparing));
-  enable('swap-sides', !!window && state.comparing);
+  for (const id of ['swap-sides', 'close-model'] as const) enable(id, !!window && state.comparing);
+  enable('add-model', !!window && (state.comparing ? state.add : state.compare));
+  enable('even-widths', !!window && state.uneven);
   for (const l of LIGHTINGS) enable(`light:${l}`, !!window && state.lit);
   const light = menu?.getMenuItemById(`light:${state.lighting}`);
   if (light) light.checked = true;
@@ -159,7 +161,10 @@ function buildMenu(): void {
         command('fit', 'Fit Preview in View'),
         { label: 'Lighting', submenu: LIGHTINGS.map((l) => ({ ...command(`light:${l}`, l), type: 'radio' as const })) },
         { ...command('compare', 'Compare Models', 'Shift+Cmd+C'), type: 'checkbox' },
+        command('add-model', 'Add Model to Comparison', 'Ctrl+Cmd+T'),
+        command('close-model', 'Close Model in Comparison', 'Ctrl+Cmd+W'),
         command('swap-sides', 'Swap Sides'),
+        command('even-widths', 'Make Widths Equal'),
         { type: 'separator' },
         { label: 'Appearance', submenu: [look('system', 'Use System Setting'), look('light', 'Light'), look('dark', 'Dark')] },
         { type: 'separator' },
@@ -278,10 +283,10 @@ function handle(): void {
   on('undo-spread', () => library.undoSpread());
   on('rescan', rescan);
   on('add-roots', chooseRoots);
-  on('set-menu', ({ list, sidebar, file, fit, lighting, lit, comparing, compare }: MenuState) =>
+  on('set-menu', ({ list, sidebar, file, fit, lighting, lit, comparing, compare, add, uneven }: MenuState) =>
     updateMenu({
       list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit, lighting: LIGHTINGS.includes(lighting) ? lighting : 'Studio', lit: !!lit,
-      comparing: !!comparing, compare: !!compare,
+      comparing: !!comparing, compare: !!compare, add: !!add, uneven: !!uneven,
     }));
   // Takes a path, but only one of the library's own folders that can't be found.
   on('locate-root', async (path: string) => {
@@ -319,16 +324,19 @@ function handle(): void {
     window.webContents.startDrag({ file: asset.path, icon: icon.resize({ width: 64 }) });
   });
 
-  on('menu', (id: number) => {
+  on('menu', (id: number, groups: MenuEntry[][]) => new Promise<string>((choose) => {
     const path = pathOf(id);
-    if (!path) return;
-    Menu.buildFromTemplate([
+    const file: MenuItemConstructorOptions[] = path ? [
+      { label: 'Open in Default App', click: () => void shell.openPath(path) },
       { label: 'Show in Finder', click: () => shell.showItemInFolder(path) },
-      { label: 'Open in default app', click: () => void shell.openPath(path) },
-      { type: 'separator' },
-      { label: 'Copy path', click: () => clipboard.writeText(path) },
-    ]).popup();
-  });
+      { label: 'Copy Path', click: () => clipboard.writeText(path) },
+    ] : [];
+    const own = groups.map((group) => group.map((entry): MenuItemConstructorOptions => ({ label: String(entry.label), click: () => choose(String(entry.id)) })));
+    const template = [file, ...own].filter((group) => group.length).flatMap((group, i) => (i ? [{ type: 'separator' as const }, ...group] : group));
+    if (!window || !template.length) return choose('');
+    // The menu closes just before the command in it runs, so give that a moment to answer first.
+    Menu.buildFromTemplate(template).popup({ window, callback: () => setTimeout(() => choose(''), 200) });
+  }));
   on('open', (id: number) => {
     const path = pathOf(id);
     if (path) shell.openPath(path);

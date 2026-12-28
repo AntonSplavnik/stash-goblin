@@ -30,8 +30,10 @@ interface Card {
 export class Grid {
   readonly element: HTMLElement;
   onSelect: (asset: Asset | null) => void = () => {};
-  /** A file was Command-clicked, to put it next to the one that's selected. It's selected right after this. */
-  onAdd: (asset: Asset) => void = () => {};
+  /** A file was Command-clicked, to put it next to the one that's selected. If this returns true, it's selected right after. */
+  onAdd: (asset: Asset) => boolean = () => true;
+  /** A file was right-clicked. That doesn't select it, as in Finder, so its menu can say what to do with it and the selected one. */
+  onMenu: (asset: Asset) => Promise<void> = async () => {};
   /** A file was double-clicked. */
   onOpen: (id: number) => void = () => {};
   private sheet = h('div', { class: 'sheet' });
@@ -44,8 +46,8 @@ export class Grid {
   private columns = 1;
   private selected = -1;
   private selectedId = 0;
-  /** The file that stays on show in a comparison while others are selected. */
-  private heldId = 0;
+  /** The files that stay on show in a comparison while others are selected. */
+  private held = new Set<number>();
   private frame = 0;
   private lastWanted = '';
 
@@ -106,9 +108,9 @@ export class Grid {
   }
 
   /** Shows which files are in the preview, without opening or scrolling to them. */
-  mark(selected: number, held: number): void {
-    if (selected === this.selectedId && held === this.heldId) return;
-    this.heldId = held;
+  mark(selected: number, held: number[]): void {
+    if ((!selected || selected === this.selectedId) && held.length === this.held.size && held.every((id) => this.held.has(id))) return;
+    this.held = new Set(held);
     if (selected && selected !== this.selectedId) {
       this.selectedId = selected;
       this.selected = this.ids.indexOf(selected);
@@ -177,8 +179,8 @@ export class Grid {
       card.element.style.cssText = `width:${size}px;height:${height}px;transform:translate(${x}px,${y}px)`;
       card.shot.style.height = this.isList ? '' : `${size}px`;
       card.element.setAttribute('aria-selected', String(i === this.selected));
-      card.element.classList.toggle('held', id === this.heldId);
-      if (id === this.heldId) card.element.setAttribute('aria-description', 'In the comparison');
+      card.element.classList.toggle('held', this.held.has(id));
+      if (this.held.has(id)) card.element.setAttribute('aria-description', 'In the comparison');
       else card.element.removeAttribute('aria-description');
       card.element.classList.toggle('odd', this.isList && i % 2 === 1);
       const asset = this.assets.get(id);
@@ -229,12 +231,20 @@ export class Grid {
     const element = h('div', { class: 'card', role: 'option', draggable: true }, shot, name, h('span', { class: 'meta' }, folder, ext, info, bytes));
     const card: Card = { element, shot, name, ext, info, folder, bytes, id: 0, state: '' };
     element.onmousedown = (e) => {
+      // Control-click is the other way to right-click.
+      if (e.button !== 0 || e.ctrlKey) return;
       const asset = this.assets.get(card.id);
-      if (e.button === 0 && e.metaKey && asset) this.onAdd(asset);
-      if (e.button === 0 || e.button === 2) this.select(this.ids.indexOf(card.id));
+      if (e.metaKey && asset && !this.onAdd(asset)) return;
+      this.select(this.ids.indexOf(card.id));
     };
     element.ondblclick = () => this.onOpen(card.id);
-    element.oncontextmenu = () => void window.stash.menu(card.id);
+    element.oncontextmenu = async () => {
+      const asset = this.assets.get(card.id);
+      if (!asset) return;
+      element.classList.add('aimed');
+      await this.onMenu(asset);
+      element.classList.remove('aimed');
+    };
     element.ondragstart = (e) => {
       // Hand over to the system, so the real file can be dropped into other apps.
       e.preventDefault();

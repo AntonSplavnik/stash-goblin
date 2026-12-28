@@ -30,7 +30,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 - `.blend` files show the small picture Blender saved inside them, not a 3D view.
 - Models that came without textures can wear any image from your library: press Choose images under the preview, click
   a part and choose one. The image on the whole model can be copied to every model in the same folder, with Undo.
-- Two models can be compared side by side. Turning, zooming, shading and playback go for both, and their details stand
+- Two to four models can be compared side by side. Turning, zooming, shading and playback go for all, and their details stand
   next to each other with the ones that differ in bold.
 - Models exported for Godot get the materials Godot would give them, from the `.import` file next to the model and the
   `.tres` materials it names. Shader materials aren't supported.
@@ -54,8 +54,10 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Cmd+F | Search |
 | Cmd+1, Cmd+2 | Show files as a grid or a list |
 | Ctrl+Cmd+S | Hide or show the sidebar |
-| Shift+Cmd+C, or Cmd+click another model | Compare two models, or go back to one |
-| X, Esc | While comparing: swap the sides, go back to one preview |
+| Shift+Cmd+C | Compare models, or go back to one |
+| Cmd+click a model | Add it to the comparison, or take it off |
+| Ctrl+Cmd+T, Ctrl+Cmd+W | Add a model to the comparison, close the highlighted one |
+| X, Esc | While comparing: swap the highlighted model with the one before it, go back to one preview |
 | Cmd+O, or double-click | Open the file in its default app |
 | Shift+Cmd+R | Show the file in Finder |
 | Option+Cmd+C | Copy the file's path |
@@ -85,10 +87,15 @@ Sunset, Dark room (one lamp) or Strip lights (long lamps, whose reflections are 
 L goes to the next one. The choice stays until you change it, and thumbnails are always in Studio. Roughness maps show for
 glTF, GLB and Godot materials. FBX files get one roughness for the whole material, because three.js doesn't read their maps.
 
-To compare two models, press the button with two panes at the top of the preview, then select another model. The first one
-stays and every file you select after that replaces the second. To replace the first instead, click its name, or swap the
-sides. Link views makes both turn and zoom together. Same scale shows them at their real sizes next to each other, as far
-as the files say what unit they're in. Done goes back to one preview, with the model whose name is highlighted.
+To compare models, press the button with two panes at the top of the preview, then select another model. Add model makes
+room for more, up to four. The highlighted name is the one that the next file you select replaces, and the others stay. Click
+another name to replace that one, or swap them. The cross next to a name closes that model, and with one left you're back to a
+single preview. Drag the lines between models to resize them, and double-click one to make them all equally wide. Link views
+makes all turn and zoom together. Same scale shows them at their real sizes, as far as the files say what unit they're in. Done
+goes back to one preview, with the highlighted model.
+
+Right-click a file in the list to compare it, add it to the comparison or take it off again, without selecting it first.
+Right-click a preview for what can be done with that one. Dragging with the right button still moves the camera.
 
 Drag a file into Finder, Blender or Unity to use it there. The buttons at the top of the preview open it in its
 default app, show it in Finder or copy its path.
@@ -103,7 +110,7 @@ default app, show it in Finder or copy its path.
   character around them. To support a rig it doesn't recognise, start with the names in `humanoid.ts`.
 - `src/renderer/view/retarget.ts` plays one skeleton's animation on another, and `view/cast.ts` loads your characters for it.
 - `src/renderer/view/paint.ts` puts chosen images on models, and `ui/painter.ts` is the panel for choosing them.
-- `src/renderer/ui`: the sidebar, grid and viewer panel. `compare.ts` shows two models side by side.
+- `src/renderer/ui`: the sidebar, grid and viewer panel. `compare.ts` shows models side by side.
 - `src/shared`: types and the list of formats. To add a format, list it in `formats.ts` and load it in
   `view/load.ts` (models) or `view/image.ts` (textures).
 - `electron.vite.config.ts` also patches three's FBX loader for files it would otherwise crash on. The build

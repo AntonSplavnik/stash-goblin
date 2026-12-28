@@ -102,7 +102,7 @@ itself: the protocol reports it, and the asset is queued again.
 
 Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView` and `SoundView`. They share one
 WebGL renderer owned by `ui/viewer.ts`, which also handles loading turns and errors (`ui/problem.ts`) and keyboard control
-(`ui/steer.ts`). Only a comparison has a second renderer. Rendering is on demand through a `dirty` flag.
+(`ui/steer.ts`). Only a comparison has more renderers. Rendering is on demand through a `dirty` flag.
 
 Models:
 
@@ -135,23 +135,36 @@ Models:
 
 Thumbnails (`thumb.ts`) reuse this code, so they match the preview.
 
-### Comparing two models (`ui/compare.ts`)
+### Comparing models (`ui/compare.ts`)
 
-`Comparison` takes the place of the single preview's elements in `#viewer` while it's open. It has two `Side`s, each a
-`ModelView` with its own renderer, since a renderer draws to one canvas. The first side borrows the viewer's own
-`ModelView` and canvas, so the model on show doesn't load again; the second pair is made the first time and kept.
-`handOver()` marks a view changing hands, both ways.
+`Comparison` takes the place of the single preview's elements in `#viewer` while it's open. It has two to four `Side`s, each a
+`ModelView` with its own renderer, since a renderer draws to one canvas. The `primary` side borrows the viewer's own
+`ModelView` and canvas, so the model on show doesn't load again. The others are made when they're needed, and closed ones
+wait in `spare`, since a `ModelView` listens for theme and lighting changes for good. `handOver()` marks a view changing
+hands, both ways.
 
-- It follows Aperture and Lightroom: one model stays (`held`) and the selected file goes to the other side (`target`,
-  the highlighted name). Turning a model never changes the target. Swapping keeps the target on the same side.
-- The side touched last is the `leader`. With linked views, `tick` gives its `Place` to the other: camera offset and pan
-  divided by the distance at which the model fits, so models of any size line up. Nothing is drawn while both are still.
-- Same scale sets `ModelView.room`, the space in metres that both models fit in, standing on the floor. It only holds if
-  both pictures have the same height, so the two panes share their rows through `subgrid`. `metresPerUnit` in `load.ts` knows
-  the unit of FBX, glTF, DAE and USDZ. For other formats a unit counts as a metre, and a note says so.
-- One toolbar works on both views. Settings for a single model (Stand upright, Show as, images) stay in the single preview.
+- It follows Aperture and Lightroom: the selected file goes to one side (`target`, the highlighted name) and the others
+  stay (`held`). Turning a model never changes the target. `swap` keeps the target in the same place.
+- Closing the second to last side goes back to the single preview (`onDone`). An empty side is always filled first.
+- `widths` are shares of the row, equal again whenever a side comes or goes. Dividers stop at `NARROWEST`, and another side
+  is only offered if all would still be that wide. `layout()` resizes the canvases, fits the models again from the same
+  angle and draws, in that order and at once, because resizing clears a canvas.
+- The side touched last is the `leader`. With linked views, `tick` gives its `Place` to the others: camera offset and pan
+  divided by the distance at which the model fits, so models of any size line up. Nothing is drawn while all are still.
+- Same scale sets `ModelView.room`, the space in metres that all models fit in, standing on the floor, and the narrowest
+  side's shape. It only holds if the pictures are equally high, so the panes share their rows through `subgrid`.
+  `metresPerUnit` in `load.ts` knows the unit of FBX, glTF, DAE and USDZ. For other formats a unit counts as a metre, and a note says so.
+- One toolbar works on all views. Settings for a single model (Stand upright, Show as, images) stay in the single preview.
 - `differences.ts` lines up the details. A `ModelView` only reports `Shown.size` for this; the single preview doesn't show it.
-- The panel has its own remembered width while comparing (`compareWidth`). `Grid.mark` outlines the held file.
+- The panel has its own remembered width while comparing (`compareWidth`). `Grid.mark` outlines the held files.
+
+### Right-click menus
+
+They're native. The page asks for one with `stash.menu(id, groups)`: main puts the file's own commands first, then the
+page's groups, and answers with the id of the page's command that was chosen. As Apple advises, they're short, leave out
+what can't be used, and hold nothing that isn't also in the interface or the menu bar. Right-clicking a file doesn't select it
+(`.aimed` outlines it meanwhile). On a preview use `onRightClick` (`steer.ts`), not `contextmenu`: a right-drag moves the
+camera, and macOS sends `contextmenu` before it's clear which of the two it is. In tests, stub `Menu.prototype.popup`.
 
 ### Looks
 
