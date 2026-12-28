@@ -1,5 +1,5 @@
 import { type Appearance, type Category, type Folder, type QueryResult, type Root } from '../../shared/types.ts';
-import { h, icon, type IconName, inside, number, remembered } from './dom.ts';
+import { h, icon, type IconName, inside, number, remembered, tool } from './dom.ts';
 import { helpButton } from './tips.ts';
 import { toast } from './toast.ts';
 
@@ -17,6 +17,8 @@ const openFolders = remembered<string[]>('openFolders', []);
 export class Sidebar {
   onCategory: (category: Category) => void = () => {};
   onFolder: (path: string) => void = () => {};
+  /** The button in its title bar was pressed. */
+  onHide: () => void = () => {};
   private categories = new Map<Category, { button: HTMLButtonElement; count: HTMLElement }>();
   private tree = h('div', { class: 'tree', role: 'tree', aria: { label: 'Library folders' } });
   private open = new Set<string>(openFolders.get());
@@ -39,7 +41,8 @@ export class Sidebar {
     add.onclick = () => void window.stash.addRoots();
     const rescan = h('button', { class: 'small', title: 'Check all folders for changes', aria: { label: 'Check all folders for changes' } }, icon('refresh'));
     rescan.onclick = () => void window.stash.rescan();
-    parent.append(h('div', { class: 'titlebar' }), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan), this.tree,
+    const hide = tool('sidebar', 'Hide sidebar', () => this.onHide(), '⌃⌘S');
+    parent.append(h('div', { class: 'titlebar' }, hide), nav, h('div', { class: 'heading' }, h('h2', {}, 'Library'), rescan), this.tree,
       h('div', { class: 'bottom' }, add, appearanceMenu(), helpButton()));
   }
 

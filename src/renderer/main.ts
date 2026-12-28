@@ -1,5 +1,5 @@
 import type { Category, Command, Query, QueryResult, Root, Sort } from '../shared/types.ts';
-import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath } from './ui/dom.ts';
+import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
@@ -35,10 +35,14 @@ const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category,
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
+grid.onOpen = (id) => void window.stash.open(id);
 viewer.onShow = tellMenu;
 
 // ---- toolbar
 
+// The sidebar has the same button. This one takes its place while the sidebar is hidden.
+const showSidebar = tool('sidebar', 'Show sidebar', () => toggleSidebar(), '⌃⌘S');
+showSidebar.classList.add('show-sidebar');
 const search = h('input', { type: 'search', placeholder: 'Search names and folders', spellcheck: false, aria: { label: 'Search' } });
 // A native menu behind an icon, as Finder's sort button is.
 const sort = h('select', { aria: { label: 'Sort' } });
@@ -89,7 +93,7 @@ const total = h('span', { class: 'total', role: 'status' });
 const chips = h('div', { class: 'chips', role: 'group', aria: { label: 'File formats' } });
 const blank = h('div', { class: 'blank' });
 browser.append(
-  h('div', { class: 'toolbar' }, h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
+  h('div', { class: 'toolbar' }, showSidebar, h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
   h('div', { class: 'filters' }, chips, total),
   h('div', { class: 'results' }, columns, grid.element, blank),
 );
@@ -132,10 +136,18 @@ function update(change: Partial<Query>): void {
 }
 
 let turn = 0;
+/** The folder the format filter was last checked against. */
+let filteredFolder = query.folder;
 async function refresh(fromTop: boolean): Promise<void> {
   const mine = ++turn;
   const [result, roots] = await Promise.all([window.stash.query(query), window.stash.roots()]);
   if (mine !== turn) return;
+  if (query.folder !== filteredFolder) {
+    filteredFolder = query.folder;
+    // Formats this folder doesn't have would only make it look empty.
+    const kept = query.exts.filter((ext) => result.exts.some(([found]) => found === ext));
+    if (kept.length < query.exts.length) return update({ exts: kept });
+  }
   sidebar.setCounts(result.counts);
   drawChips(result.exts);
   grid.show(result.ids, fromTop);
@@ -143,9 +155,11 @@ async function refresh(fromTop: boolean): Promise<void> {
   drawBlank(roots, result);
 }
 
-/** One button per format, as a scope bar: none pressed means every format. */
+/** One button per format, as a scope bar: none pressed means every format. A pressed one always shows, even with no files. */
 function drawChips(exts: [string, number][]): void {
-  const formats = exts.length > 1 ? exts : [];
+  const none = query.exts.filter((ext) => !exts.some(([found]) => found === ext));
+  const listed = [...exts, ...none.map((ext): [string, number] => [ext, 0])];
+  const formats = listed.length > 1 || query.exts.length ? listed : [];
   const all = h('button', { class: 'chip', aria: { pressed: String(!query.exts.length) } }, 'All formats');
   all.onclick = () => update({ exts: [] });
   chips.replaceChildren(
@@ -256,6 +270,21 @@ window.stash.onChanged(async () => {
   noticeMissing(roots);
 });
 
+// ---- hiding the sidebar
+
+const sidebarShown = remembered('sidebar', true);
+const drawSidebar = () => document.body.classList.toggle('no-sidebar', !sidebarShown.get());
+drawSidebar();
+sidebar.onHide = toggleSidebar;
+function toggleSidebar(): void {
+  // The button that was pressed goes away, so the keyboard moves on to the one that comes instead.
+  const pressed = document.activeElement?.closest('#sidebar, .show-sidebar');
+  sidebarShown.set(!sidebarShown.get());
+  drawSidebar();
+  if (pressed) document.querySelector<HTMLElement>(sidebarShown.get() ? '.titlebar .tool' : '.show-sidebar')?.focus();
+  tellMenu();
+}
+
 // ---- the menu bar
 
 function find(): void {
@@ -265,7 +294,7 @@ function find(): void {
 
 /** The menu bar ticks how the files are shown, and dims what there's nothing to use on. */
 function tellMenu(): void {
-  void window.stash.setMenu({ list: listView.get(), file: !!viewer.asset, fit: viewer.canFit });
+  void window.stash.setMenu({ list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit });
 }
 
 const COMMANDS: Record<Command, () => void> = {
@@ -276,6 +305,7 @@ const COMMANDS: Record<Command, () => void> = {
   open: () => void viewer.act('open'),
   reveal: () => void viewer.act('reveal'),
   'copy-path': () => void viewer.act('copy-path'),
+  sidebar: toggleSidebar,
   help: showHelp,
 };
 window.stash.onCommand((command) => COMMANDS[command]());

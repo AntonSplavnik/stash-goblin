@@ -7,6 +7,7 @@ const KEYS: [keys: string[], does: string][] = [
   [['⌘', 'F'], 'Search'],
   [['⌘', '1'], 'Show as a grid'],
   [['⌘', '2'], 'Show as a list'],
+  [['⌃', '⌘', 'S'], 'Hide or show the sidebar'],
   [['?'], 'Show all shortcuts'],
 ];
 const PREVIEW_KEYS: [keys: string[], does: string][] = [

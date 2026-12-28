@@ -30,6 +30,8 @@ interface Card {
 export class Grid {
   readonly element: HTMLElement;
   onSelect: (asset: Asset | null) => void = () => {};
+  /** A file was double-clicked. */
+  onOpen: (id: number) => void = () => {};
   private sheet = h('div', { class: 'sheet' });
   private ids: number[] = [];
   private assets = new Map<number, Asset>();
@@ -209,6 +211,7 @@ export class Grid {
     element.onmousedown = (e) => {
       if (e.button === 0 || e.button === 2) this.select(this.ids.indexOf(card.id));
     };
+    element.ondblclick = () => this.onOpen(card.id);
     element.oncontextmenu = () => void window.stash.menu(card.id);
     element.ondragstart = (e) => {
       // Hand over to the system, so the real file can be dropped into other apps.

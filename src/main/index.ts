@@ -80,7 +80,7 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
-const NOTHING_SHOWN: MenuState = { list: false, file: false, fit: false };
+const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false };
 let menuState = NOTHING_SHOWN;
 
 /** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
@@ -96,6 +96,13 @@ function updateMenu(state: MenuState): void {
   enable('fit', !!window && state.fit);
   const layout = menu?.getMenuItemById(state.list ? 'list' : 'grid');
   if (layout) layout.checked = true;
+  // The name of a menu item can't change, so there are two and one is hidden.
+  for (const id of ['hide-sidebar', 'show-sidebar']) {
+    const item = menu?.getMenuItemById(id);
+    if (!item) continue;
+    item.enabled = !!window;
+    item.visible = state.sidebar === (id === 'hide-sidebar');
+  }
 }
 
 function buildMenu(): void {
@@ -138,6 +145,9 @@ function buildMenu(): void {
       submenu: [
         { ...command('grid', 'As Grid', 'Cmd+1'), type: 'radio' },
         { ...command('list', 'As List', 'Cmd+2'), type: 'radio' },
+        { type: 'separator' },
+        { ...command('sidebar', 'Hide Sidebar', 'Ctrl+Cmd+S'), id: 'hide-sidebar', acceleratorWorksWhenHidden: false },
+        { ...command('sidebar', 'Show Sidebar', 'Ctrl+Cmd+S'), id: 'show-sidebar', acceleratorWorksWhenHidden: false },
         { type: 'separator' },
         command('fit', 'Fit Preview in View'),
         { type: 'separator' },
@@ -258,7 +268,7 @@ function handle(): void {
   on('undo-spread', () => library.undoSpread());
   on('rescan', rescan);
   on('add-roots', chooseRoots);
-  on('set-menu', ({ list, file, fit }: MenuState) => updateMenu({ list: !!list, file: !!file, fit: !!fit }));
+  on('set-menu', ({ list, sidebar, file, fit }: MenuState) => updateMenu({ list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit }));
   // Takes a path, but only one of the library's own folders that can't be found.
   on('locate-root', async (path: string) => {
     const root = library.roots().find((r) => r.path === path && r.missing);

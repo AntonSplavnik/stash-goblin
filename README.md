@@ -50,7 +50,8 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | F | Fit the preview in view |
 | Cmd+F | Search |
 | Cmd+1, Cmd+2 | Show files as a grid or a list |
-| Cmd+O | Open the file in its default app |
+| Ctrl+Cmd+S | Hide or show the sidebar |
+| Cmd+O, or double-click | Open the file in its default app |
 | Shift+Cmd+R | Show the file in Finder |
 | Option+Cmd+C | Copy the file's path |
 | Shift+Cmd+O | Add folders |
@@ -63,7 +64,7 @@ The buttons next to the search box sort the files and switch between the grid an
 list, clicking Name, Folder or Size sorts by it too. The slider sets the thumbnail size. The row under them narrows the
 files to some formats, and says how many match.
 
-The app opens where you left off: the same window size and place, file type and folder.
+The app opens where you left off: the same window size and place, file type and folder, with the sidebar shown or hidden.
 
 The app follows macOS between light and dark. To keep it one way, use View, Appearance in the menu bar, or the
 button next to Add folders. Its colours are picked in `design/palette-picker.html`, one combination from Sanzo Wada's
