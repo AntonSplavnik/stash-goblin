@@ -22,6 +22,7 @@ codesign --verify --deep "$NEW"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 ditto "$NEW" "$STAGE/Stash Goblin.app"
+KEEP=""
 if [ -e "$DEST" ]; then
   KEEP="dist/previous-install-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$KEEP"
@@ -37,4 +38,11 @@ for app in dist/*/"Stash Goblin.app" dist/*/*/"Stash Goblin.app"; do
   [ -d "$app" ] && "$LSR" -u "$PWD/$app" 2>/dev/null || true
 done
 "$LSR" -f "$DEST"
+
+# Only now that the new copy is in and verified: of the replaced copies, the latest is enough to go back to.
+if [ -n "$KEEP" ]; then
+  for old in dist/previous-install-*; do
+    [ "$old" = "$KEEP" ] || rm -rf "$old"
+  done
+fi
 echo "Installed $DEST. If the Dock still shows a folder, run: killall Dock"

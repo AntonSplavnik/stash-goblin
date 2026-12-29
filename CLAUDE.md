@@ -29,7 +29,8 @@ npm run install-app                   # dist/new's build → /Applications, safe
 The user runs the installed copy in `/Applications/Stash Goblin.app`. After a change worth shipping:
 `npm run package -- dist/new`, then `npm run install-app`. The script refuses while the app is running, copies the
 build to `~/Library/Caches` (same volume, already named `.app`), moves the old copy to `dist/previous-install-…`,
-moves the new one in with a single rename, verifies the signature and points Launch Services at it. Never copy into
+moves the new one in with a single rename, verifies the signature and points Launch Services at it. Then it deletes the
+older `dist/previous-install-…` copies: only the latest is kept. Never copy into
 `/Applications` directly, not even under a temporary name: the Dock's Applications stack notices a plain folder
 appear, caches it as one, and keeps that after the rename, so clicking the app shows "Contents". That happened twice.
 `killall Dock` clears it. Never quit the user's running copy; build to `dist/new` and tell them instead. The repo is
