@@ -1,7 +1,7 @@
 import { clock } from '../view/sound.ts';
 import { h, icon } from './dom.ts';
 
-/** Play button, scrubber and time, shared by animations and sounds. */
+/** Play button, scrubber and time, shared by animations, sounds and videos. */
 export class Transport {
   readonly element: HTMLElement;
   onPlay: (playing: boolean) => void = () => {};

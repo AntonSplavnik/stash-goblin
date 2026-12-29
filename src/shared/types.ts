@@ -1,5 +1,5 @@
-export type Kind = 'model' | 'texture' | 'audio';
-export type Category = 'all' | 'model' | 'animation' | 'texture' | 'audio';
+export type Kind = 'model' | 'texture' | 'audio' | 'video';
+export type Category = 'all' | 'model' | 'animation' | 'texture' | 'audio' | 'video';
 export type Sort = 'folder' | 'name' | 'newest' | 'largest';
 
 export const THUMB_NONE = 0;

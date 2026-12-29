@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Stash Goblin is a local Mac app (Electron + three.js, vanilla TypeScript, no UI framework) for browsing game-asset
-folders: models, animations, textures and sounds. The window has three columns: a sidebar (asset types and the folder
+folders: models, animations, textures, sounds and videos. The window has three columns: a sidebar (asset types and the folder
 tree), a virtual grid or list of thumbnails, and an interactive preview. It only ever reads the library folders. Its
 own data lives in `~/Library/Application Support/Stash Goblin` (`library.db` and `thumbnails/`). The README lists the
 features, formats and keys from a user's point of view.
@@ -58,7 +58,7 @@ folders, Copy path and dragging out. Copy path writes to the user's real clipboa
 - **Preload** (`src/preload/index.ts`) exposes `window.stash`. The windows are sandboxed, so the preload is built as
   CommonJS (`index.cjs`, see `electron.vite.config.ts`).
 - **Renderer pages**: `index.html` is the interface. `thumb.html` runs in two hidden windows that draw thumbnails, one
-  for models and one for images and sounds, so a slow model never holds up a folder of sounds.
+  for models and one for images, sounds and videos, so a slow model never holds up a folder of sounds.
 
 ### Library (`src/main/library.ts`)
 
@@ -96,12 +96,16 @@ itself: the protocol reports it, and the asset is queued again.
   folder.
 - `picture/<path>` turns PSD and HEIC into PNG with macOS Quick Look. For `.blend` it uses the preview Blender embeds
   in the file (`blend.ts`).
+- `converted/<path>` serves a copy of a video that Chromium can't play, made by macOS's `avconvert` (`convert.ts`). With
+  `?sample` it's only the first two seconds, for a thumbnail. One whole copy is kept at a time, in `converted/` in the data
+  folder, which is emptied on start and on quit.
 - `thumb/<key>` serves cached thumbnails.
 
 ### Previews (`src/renderer/view`)
 
-Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView` and `SoundView`. They share one
-WebGL renderer owned by `ui/viewer.ts`, which also handles loading turns and errors (`ui/problem.ts`) and keyboard control
+Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView`, `SoundView` and `VideoView`. The
+last two draw on an element of their own (`surface`) and play through `Playback` (`media.ts`). The others share one WebGL
+renderer owned by `ui/viewer.ts`, which also handles loading turns and errors (`ui/problem.ts`) and keyboard control
 (`ui/steer.ts`). Only a comparison has more renderers. Rendering is on demand through a `dirty` flag.
 
 Models:
@@ -208,7 +212,8 @@ How the roles map. A bigger combination reaches further, so 2, 3 and 4 colours l
   4-colour combination, the greys otherwise.
 - `--accent` and friends: only actions (primary buttons, switches, focus rings, progress, links like Undo).
 - `--model`, `--animation`, `--texture`, `--audio`: steady category colours (green, blue, purple, amber) from the
-  engine's `--cat-1..4`, not the palette's colours, so file types never look like actions. `--warning` stays clear of
+  engine's `--cat-1..4`, not the palette's colours, so file types never look like actions. The engine has only four, so
+  `appTokens()` makes `--video` (teal) with the engine's `readable()`. `--warning` stays clear of
   the accent.
 
 **Applied (2026-12-18): light No. 209, dark No. 238, neutral greys.** To change them, pick a new pair in the picker
@@ -253,6 +258,10 @@ With reduced motion things still fade but nothing moves. A thumbnail that's alre
 - **OrbitControls** moves the camera on wheel events outside `tick()`. Its `change` event sets `dirty`, so still
   models redraw.
 - **glTF texture rows** start at the top and other formats start at the bottom. `Paint` accounts for this.
+- **Videos Chromium can't decode** don't always fail: with a sound track it can read, it loads them without a picture. Check
+  `videoWidth`, as `openVideo()` does.
+- **`avconvert`'s presets with alpha** refuse videos without transparency, so `convert.ts` tries a plain preset next.
+- **Drawing a `<video>` on a canvas** taints it unless `crossOrigin` is set, since `stash://asset` isn't `stash://app`.
 - **Mocap** often opens with one stray T-pose frame somewhere else. `Rig.moment()` skips the first 0.1 s when
   measuring.
 - **Electron ESM entry files** must not `await app.whenReady()` at the top level. Electron only becomes ready after the
@@ -260,5 +269,5 @@ With reduced motion things still fade but nothing moves. A thumbnail that's alre
 
 ## Not supported yet
 
-Unreal `.uasset` (about 3,800 of the user's files are saved by UE 5.6+), Unity `.mat` materials, playing AIFF, a 3D
+Unreal `.uasset` (about 3,800 of the user's files are saved by UE 5.6+), Unity `.mat` materials, playing AIFF, WMV, Theora and most AVI, a 3D
 view for `.blend`, and retargeting skeletons that aren't a person (animals, creatures with extra limbs).

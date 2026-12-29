@@ -13,7 +13,7 @@ const KEYS: [keys: string[], does: string][] = [
   [['?'], 'Show all shortcuts'],
 ];
 const PREVIEW_KEYS: [keys: string[], does: string][] = [
-  [['←', '→', '↑', '↓'], 'Turn the model, move the image or skip through the sound'],
+  [['←', '→', '↑', '↓'], 'Turn the model, move the image, or skip through a sound or video'],
   [['+', '−'], 'Zoom in or out'],
 ];
 const COMPARE_KEYS: [keys: string[], does: string][] = [

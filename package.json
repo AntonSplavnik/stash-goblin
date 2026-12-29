@@ -2,7 +2,7 @@
   "name": "stash-goblin",
   "productName": "Stash Goblin",
   "version": "0.1.0",
-  "description": "Local browser for game assets: models, animations, textures and sounds",
+  "description": "Local browser for game assets: models, animations, textures, sounds and videos",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

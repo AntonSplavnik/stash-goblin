@@ -8,7 +8,8 @@ import { type Asset, THUMB_FAILED, THUMB_NONE, THUMB_READY, type ThumbJob, type 
 import type { Library } from './library.ts';
 
 const JOB_TIMEOUT_MS = 30_000;
-const MAX_SIZE: Record<Asset['kind'], number> = { model: 200e6, texture: 300e6, audio: 120e6 };
+/** Videos are read in parts, so their size doesn't matter. */
+const MAX_SIZE: Record<Asset['kind'], number> = { model: 200e6, texture: 300e6, audio: 120e6, video: Infinity };
 
 /** A hidden window that draws thumbnails, so heavy files never freeze the interface. */
 class Painter {

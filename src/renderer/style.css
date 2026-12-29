@@ -30,6 +30,7 @@
   --animation: #8eb8fe;
   --texture: #df9ed9;
   --audio: #e6aa67;
+  --video: #4fcdcd;
   --warning: #dec358;
 }
 @media all {
@@ -61,6 +62,7 @@
     --animation: #3862a7;
     --texture: #884783;
     --audio: #8a5601;
+    --video: #067272;
     --warning: #7c6702;
   }
 }
@@ -69,7 +71,7 @@
   the sidebar. --text, --soft and --faint reach 4.5:1 on all of them. Actions only: --accent is a fill with
   --accent-on text on it, --accent-ink is accent-coloured text, --accent-mark is for thin marks (focus rings,
   switches, 3:1). Everything selected or pressed: --select behind it, --select-line as its outline (3:1),
-  --select-ink for its icon. --model, --animation, --texture and --audio are steady kind colours, not the palette's.
+  --select-ink for its icon. --model, --animation, --texture, --audio and --video are steady kind colours, not the palette's.
 */
 
 /* ---- Everything that isn't colour ---- */
@@ -150,6 +152,7 @@ nav .row[data-kind='model'] .icon { color: var(--model); }
 nav .row[data-kind='animation'] .icon { color: var(--animation); }
 nav .row[data-kind='texture'] .icon { color: var(--texture); }
 nav .row[data-kind='audio'] .icon { color: var(--audio); }
+nav .row[data-kind='video'] .icon { color: var(--video); }
 .tree .row > .icon { color: var(--soft); }
 .heading { display: flex; align-items: center; gap: 2px; padding: 20px 10px 4px 18px; }
 .heading h2 { flex: 1; color: var(--faint); font-size: 12px; font-weight: 600; }
@@ -233,6 +236,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .card[data-kind='animation'] .ext { color: var(--animation); }
 .card[data-kind='texture'] .ext { color: var(--texture); }
 .card[data-kind='audio'] .ext { color: var(--audio); }
+.card[data-kind='video'] .ext { color: var(--video); }
 .info { overflow: hidden; text-overflow: ellipsis; }
 .grid:not(.list) .failed .info { display: none; }
 .folder, .bytes { display: none; }
@@ -301,7 +305,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .screen { flex: 1; min-width: 0; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 35%, var(--screen-1), var(--screen-2) 75%); }
 .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .screen canvas.waveform { left: 24px; right: 24px; width: calc(100% - 48px); }
-.screen.empty canvas { visibility: hidden; }
+.screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.screen.empty :is(canvas, video) { visibility: hidden; }
 .screen:focus-visible { outline-offset: -2px; }
 .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; color: var(--soft); pointer-events: none; }
 .message.busy { animation: pulse 1.2s ease-in-out infinite; }

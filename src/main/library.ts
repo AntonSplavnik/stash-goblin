@@ -251,7 +251,7 @@ export class Library extends EventEmitter {
     const words = q.text.toLowerCase().split(/\s+/).filter(Boolean);
     const exts = new Set(q.exts);
     const extCounts = new Map<string, number>();
-    const counts: Record<Category, number> = { all: 0, model: 0, animation: 0, texture: 0, audio: 0 };
+    const counts: Record<Category, number> = { all: 0, model: 0, animation: 0, texture: 0, audio: 0, video: 0 };
     const ids: number[] = [];
     const hidden = [...this.missing];
     const rows = this.inOrder(q.sort);

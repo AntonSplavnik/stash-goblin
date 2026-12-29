@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { nativeImage, protocol } from 'electron';
 import { extOf } from '../shared/formats.ts';
 import { readBlendPreview } from './blend.ts';
+import type { Converter } from './convert.ts';
 import type { Library } from './library.ts';
 import type { Thumbnailer } from './thumbs.ts';
 
@@ -14,6 +15,8 @@ const MIME: Record<string, string> = {
   svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
   wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', mp3: 'audio/mpeg', flac: 'audio/flac',
   m4a: 'audio/mp4', aac: 'audio/aac', aif: 'audio/aiff', aiff: 'audio/aiff',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+  mpg: 'video/mpeg', mpeg: 'video/mpeg', ogv: 'video/ogg', wmv: 'video/x-ms-wmv',
 };
 
 /**
@@ -45,9 +48,10 @@ export function registerScheme(): void {
  *   stash://app/…        the interface itself
  *   stash://asset/…      a file inside a library folder
  *   stash://picture/…    the same, turned into a PNG first
+ *   stash://converted/…  a video, converted to something the pages can play. With ?sample, only the start of it
  *   stash://thumb/<key>  a cached thumbnail
  */
-export function serve(library: Library, thumbs: Thumbnailer, uiDir: string): void {
+export function serve(library: Library, thumbs: Thumbnailer, converter: Converter, uiDir: string): void {
   protocol.handle('stash', async (request) => {
     const url = new URL(request.url);
     const path = normalize(decode(url.pathname));
@@ -70,6 +74,12 @@ export function serve(library: Library, thumbs: Thumbnailer, uiDir: string): voi
           // A model may ask for a PNG when the pack only has, say, the PSD it was made from.
           const convert = file !== path && BROWSER_IMAGES.has(extOf(path)) && !BROWSER_IMAGES.has(extOf(file));
           return url.host === 'picture' || convert ? await picture(file) : await stream(file, request.headers.get('range'));
+        }
+        case 'converted': {
+          const file = await locate(library, path);
+          if (!file) return status(404);
+          if (url.searchParams.has('sample')) return respond(await converter.sample(file), MIME.mov);
+          return await stream(await converter.whole(file), request.headers.get('range'));
         }
       }
     } catch (e) {

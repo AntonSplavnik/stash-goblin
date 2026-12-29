@@ -57,7 +57,7 @@ test('searches by folder and file name, and filters by type, format and folder',
   assert.deepEqual(names({ category: 'audio', exts: ['ogg'] }), ['SFX/hit.ogg']);
   assert.deepEqual(names({ folder: join(root, 'Nature') }), ['Nature/bark.png', 'Nature/Tree Big.obj']);
   const { counts } = library.query({ ...ALL, text: 'tree' });
-  assert.deepEqual(counts, { all: 2, model: 1, animation: 0, texture: 0, audio: 1 });
+  assert.deepEqual(counts, { all: 2, model: 1, animation: 0, texture: 0, audio: 1, video: 0 });
 });
 
 test('sorts by folder, name and size, and the other way round', async (t) => {

@@ -9,6 +9,7 @@ const CATEGORIES: [Category, string, IconName][] = [
   ['animation', 'Animations', 'animation'],
   ['texture', 'Textures', 'texture'],
   ['audio', 'Sounds', 'audio'],
+  ['video', 'Videos', 'video'],
 ];
 
 const openFolders = remembered<string[]>('openFolders', []);

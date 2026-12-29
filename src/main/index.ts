@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, type IpcMainInvokeEvent, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, type Rectangle, screen, session, shell } from 'electron';
 import type { Appearance, Command, Look, MenuEntry, MenuState, Query, Relocated, Theme, ThumbResult, ThumbUpdate } from '../shared/types.ts';
 import { APPEARANCES, LIGHTINGS, THUMB_READY } from '../shared/types.ts';
+import { Converter } from './convert.ts';
 import { Library } from './library.ts';
 import { registerScheme, serve } from './protocol.ts';
 import { Thumbnailer } from './thumbs.ts';
@@ -27,6 +28,7 @@ const webPreferences: Electron.WebPreferences = {
 
 let library: Library;
 let thumbs: Thumbnailer;
+let converter: Converter;
 let window: BrowserWindow | null = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -44,7 +46,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('before-quit', () => thumbs?.close());
-app.on('will-quit', () => library?.close());
+app.on('will-quit', () => {
+  converter?.close();
+  library?.close();
+});
 
 /** The window's own colour, shown before the page has drawn. Matches --ground in style.css. */
 const ground = () => (nativeTheme.shouldUseDarkColors ? '#131313' : '#fcfcfc');
@@ -193,8 +198,9 @@ function start(): void {
   });
   library = new Library(join(data, 'library.db'));
   thumbs = new Thumbnailer(library, join(data, 'thumbnails'), webPreferences, page('thumb.html'));
+  converter = new Converter(join(data, 'converted'));
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, allow) => allow(false));
-  serve(library, thumbs, join(import.meta.dirname, '../renderer'));
+  serve(library, thumbs, converter, join(import.meta.dirname, '../renderer'));
 
   library.on('changed', announce);
   library.on('relocated', (from: string, to: string) => send('relocated', { from, to } satisfies Relocated));

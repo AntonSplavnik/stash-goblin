@@ -1,7 +1,7 @@
 # Stash Goblin
 
 A local browser for game assets. Point it at any folders on your Mac and look through the models,
-animations, textures and sounds inside, with a large interactive preview on the right. It only reads your
+animations, textures, sounds and videos inside, with a large interactive preview on the right. It only reads your
 files: the index and thumbnails live in `~/Library/Application Support/Stash Goblin`.
 
 ## Run it
@@ -20,6 +20,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Models and animations | FBX, GLB, glTF, VRM, OBJ, DAE, STL, PLY, 3DS, 3MF, USDZ, BVH |
 | Textures | PNG, JPG, WebP, GIF, BMP, SVG, AVIF, ICO, TGA, TIFF, PSD, EXR, HDR, DDS, KTX2, HEIC |
 | Sounds | WAV, OGG, MP3, FLAC, M4A, AAC, Opus |
+| Videos | MP4, M4V, MOV, WebM, MKV, MPG, and some AVI |
 
 - Motion-only files play on a default character, shaped to fit the skeleton in the file. Switch between Mannequin,
   Bones and both under the preview, in Show as. Blue is the character's left, orange is the right. Skeletons that
@@ -40,7 +41,10 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 - Moved or renamed library folders are followed, along with everything the app remembers about their files. If a
   folder can't be found, it's marked missing and its files are hidden until you locate it or remove it. Folders
   on an unplugged drive stay listed and come back when it's plugged in again.
-- AIFF files are listed but can't be played.
+- Videos play and loop as soon as they're selected, and see-through ones keep their transparency. ProRes, Motion JPEG and MPEG
+  videos play from a temporary copy that macOS converts first, so they take a few seconds to open.
+- AIFF and WMV files are listed but can't be played, and neither can most AVI files (Xvid, DivX, H.264) or OGV files in
+  Theora. They can still be dragged out or opened in another app.
 - Unreal `.uasset` and Unity `.mat` files aren't supported yet.
 
 ## Keys
@@ -65,7 +69,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | ? | Show all shortcuts |
 
 With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a
-sound, and plus and minus zoom.
+sound or video, and plus and minus zoom.
 
 The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
 list, clicking Name, Folder or Size sorts by it too, and clicking it again reverses the order. The slider sets the
@@ -103,8 +107,8 @@ default app, show it in Finder or copy its path.
 ## How it's built
 
 - `src/main`: the Electron side. `library.ts` scans, watches and searches folders, `sniff.ts` tells models from
-  animations by reading file headers, `thumbs.ts` draws thumbnails in hidden windows, and `protocol.ts` serves files
-  to the pages over `stash://`.
+  animations by reading file headers, `thumbs.ts` draws thumbnails in hidden windows, `convert.ts` converts videos the
+  pages can't play, and `protocol.ts` serves files to the pages over `stash://`.
 - `src/renderer/view`: loading and drawing assets with three.js. The big preview and the thumbnails share this code.
 - `src/renderer/view/humanoid.ts` works out which joint is which body part, and `mannequin.ts` builds the default
   character around them. To support a rig it doesn't recognise, start with the names in `humanoid.ts`.

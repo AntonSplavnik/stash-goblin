@@ -6,11 +6,14 @@ const TEXTURES = [
   'tga', 'tif', 'tiff', 'psd', 'exr', 'hdr', 'dds', 'ktx2', 'heic',
 ];
 const AUDIO = ['wav', 'ogg', 'oga', 'mp3', 'flac', 'm4a', 'aac', 'opus', 'aif', 'aiff'];
+/** Not .ts, which is far more often TypeScript than video. */
+const VIDEO = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mpg', 'mpeg', 'ogv', 'wmv'];
 
 export const KIND_BY_EXT = new Map<string, Kind>([
   ...MODELS.map((e) => [e, 'model'] as const),
   ...TEXTURES.map((e) => [e, 'texture'] as const),
   ...AUDIO.map((e) => [e, 'audio'] as const),
+  ...VIDEO.map((e) => [e, 'video'] as const),
 ]);
 
 /** Formats the pages can't decode, so the main process sends them a finished picture instead. */
@@ -25,6 +28,6 @@ export function extOf(name: string): string {
 }
 
 /** Builds the URL under which the app serves a file. `via` picks how it is served. */
-export function assetUrl(path: string, via: 'asset' | 'picture' = 'asset'): string {
+export function assetUrl(path: string, via: 'asset' | 'picture' | 'converted' = 'asset'): string {
   return `stash://${via}${path.split('/').map(encodeURIComponent).join('/')}`;
 }

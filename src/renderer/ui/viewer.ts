@@ -5,6 +5,7 @@ import { SoundView } from '../view/audio.ts';
 import { lightingNow, nextLighting, setLighting } from '../view/lighting.ts';
 import { ModelView } from '../view/model.ts';
 import { TextureView } from '../view/texture.ts';
+import { VideoView } from '../view/video.ts';
 import type { Shown, View } from '../view/view.ts';
 import { canCompare, Comparison } from './compare.ts';
 import { fileSize, h, tool } from './dom.ts';
@@ -30,7 +31,7 @@ export class Viewer {
   /** The preview and any panel that opens over it. */
   private stage = h('div', { class: 'stage' }, this.screen);
   private message = h('div', { class: 'message', role: 'status' });
-  /** Play button, scrubber and time, for animations and sounds. */
+  /** Play button, scrubber and time, for animations, sounds and videos. */
   private bar = h('div', { class: 'bar' });
   private details = h('dl', { class: 'details' });
   private note = h('p', { class: 'note' });
@@ -43,6 +44,7 @@ export class Viewer {
   private models: ModelView;
   private textures: TextureView;
   private sounds = new SoundView();
+  private videos = new VideoView();
   private view: View | null = null;
   private shown: Asset | null = null;
   /** What was found out about the file on show. Null until its preview is ready. */
@@ -57,7 +59,7 @@ export class Viewer {
     this.parent = parent;
     this.models = new ModelView(this.renderer);
     this.textures = new TextureView(this.renderer);
-    this.screen.append(this.renderer.domElement, this.sounds.surface, this.message);
+    this.screen.append(this.renderer.domElement, this.sounds.surface, this.videos.surface, this.message);
     this.screen.onkeydown = (e) => void steer(this.view, e);
     onRightClick(this.screen, () => void this.menu());
     this.single = [
@@ -103,10 +105,17 @@ export class Viewer {
       return;
     }
 
-    const spinner = setTimeout(() => current() && this.say('Loading…', true), SPINNER_MS);
+    let waiting = 'Loading…';
+    const spinner = setTimeout(() => current() && this.say(waiting, true), SPINNER_MS);
+    this.videos.onConvert = () => {
+      this.say((waiting = 'Converting for the preview…'), true);
+      // That can take a while, so what's left of the last video goes first.
+      this.showControls(false);
+      this.inspector.hidden = true;
+    };
     await new Promise((r) => setTimeout(r, SETTLE_MS));
     if (!current()) return clearTimeout(spinner);
-    const view = asset.kind === 'audio' ? this.sounds : asset.kind === 'texture' || PICTURE_ONLY.has(asset.ext) ? this.textures : this.models;
+    const view = this.viewFor(asset);
     if (view !== this.view) this.use(view);
     try {
       const shown = await view.show(asset, current);
@@ -132,6 +141,12 @@ export class Viewer {
     } finally {
       clearTimeout(spinner);
     }
+  }
+
+  private viewFor({ kind, ext }: Asset): View {
+    if (kind === 'audio') return this.sounds;
+    if (kind === 'video') return this.videos;
+    return kind === 'texture' || PICTURE_ONLY.has(ext) ? this.textures : this.models;
   }
 
   /** Whether there's a preview that can be fitted in view. */
@@ -323,7 +338,7 @@ export class Viewer {
     this.view?.tools.remove();
     this.view = view;
     const surface = view && (view.surface ?? this.renderer.domElement);
-    for (const s of [this.renderer.domElement, this.sounds.surface]) s.hidden = s !== surface;
+    for (const s of [this.renderer.domElement, this.sounds.surface, this.videos.surface]) s.hidden = s !== surface;
     this.screen.classList.toggle('empty', true);
     if (view) this.screen.append(view.tools);
     this.stage.replaceChildren(this.screen, ...(view?.panel ? [view.panel] : []));

@@ -24,7 +24,7 @@ try {
   page.on('pageerror', (e) => problems.push(String(e)));
   await page.locator('.card').first().waitFor({ timeout: 60_000 });
   await page.waitForFunction(() => !document.querySelector('.scanning'), null, { timeout: 300_000 });
-  for (const kind of ['model', 'animation', 'texture', 'audio']) {
+  for (const kind of ['model', 'animation', 'texture', 'audio', 'video']) {
     const row = page.locator(`nav .row[data-kind=${kind}]`);
     const count = await row.locator('.count').textContent();
     await row.click();
@@ -38,12 +38,14 @@ try {
     await card.click();
     await page.locator('#viewer .details dd').first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
+    // Some videos have to be converted before they play.
+    await page.locator('.message.busy').waitFor({ state: 'hidden', timeout: 30_000 });
     const message = await page.locator('.message').textContent();
     if (message) problems.push(`${kind}: ${message}`);
     const details = await page.locator('#viewer .details > div').allInnerTexts();
     console.log(`${kind}: ${count} found, showing ${await page.locator('#viewer h1').textContent()} (${details.map((d) => d.replace('\n', ' ')).join(', ')})`);
     await page.screenshot({ path: join(shots, `smoke-${kind}.png`) });
-    if (kind === 'audio') continue;
+    if (kind === 'audio' || kind === 'video') continue;
     if (kind === 'animation') await page.keyboard.press('Space');
     const screen = page.locator('.screen');
     await page.waitForTimeout(300);

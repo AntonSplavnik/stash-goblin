@@ -21,6 +21,7 @@ const ICONS = {
   animation: '<circle cx="13.5" cy="4.5" r="2"/><path d="m6 10 4-2 3.5 1L12 14l3.5 2.5L15 21M12 14l-2 3.5L6 19M13.5 9l2 3H19"/>',
   texture: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 4.5-4.5L13 16M12 15l3-3 5 5"/><circle cx="15" cy="8.5" r="1.2"/>',
   audio: '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>',
+  video: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
   folder: '<path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

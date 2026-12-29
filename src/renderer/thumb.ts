@@ -8,6 +8,7 @@ import { Paint } from './view/paint.ts';
 import { Rig } from './view/rig.ts';
 import { clock, drawWaveform, readWaveform } from './view/sound.ts';
 import { Stage } from './view/stage.ts';
+import { openVideo } from './view/video.ts';
 
 const SIZE = 320;
 const AUDIO_COLOR = '#e6b450';
@@ -35,6 +36,7 @@ window.stash.onThumbJob(async (job) => {
 
 function draw(job: ThumbJob): Promise<{ canvas: HTMLCanvasElement; info: string }> {
   if (job.kind === 'audio') return drawSound(job);
+  if (job.kind === 'video') return drawVideo(job);
   return job.kind === 'texture' || PICTURE_ONLY.has(job.ext) ? drawImage(job) : drawModel(job);
 }
 
@@ -120,6 +122,38 @@ async function drawSound(job: ThumbJob) {
   const pad = SIZE * 0.1;
   drawWaveform(canvas.getContext('2d')!, peaks, { x: pad, y: SIZE * 0.22, width: SIZE - pad * 2, height: SIZE * 0.56 }, () => AUDIO_COLOR);
   return { canvas, info: duration < 10 ? clock(duration, true) : clock(duration) };
+}
+
+async function drawVideo(job: ThumbJob) {
+  const video = document.createElement('video');
+  video.muted = true;
+  // Without this the browser won't let the picture be saved.
+  video.crossOrigin = 'anonymous';
+  let sample = '';
+  try {
+    if (!(await openVideo(video, job.url))) {
+      const response = await fetch(`${job.url.replace('stash://asset', 'stash://converted')}?sample`);
+      if (response.ok) sample = URL.createObjectURL(await response.blob());
+      if (!sample || !(await openVideo(video, sample))) throw new Error('This video uses an encoding that can’t be played here');
+    }
+    // Many videos fade in from black, so show a moment from the middle.
+    const length = Number.isFinite(video.duration) ? video.duration : 0;
+    if (length) {
+      const there = new Promise((done) => (video.onseeked = done));
+      video.currentTime = length * 0.4;
+      await there;
+    }
+    const canvas = blank();
+    const scale = SIZE / Math.max(video.videoWidth, video.videoHeight);
+    const [width, height] = [video.videoWidth * scale, video.videoHeight * scale];
+    canvas.getContext('2d')!.drawImage(video, (SIZE - width) / 2, (SIZE - height) / 2, width, height);
+    // A sample is only the start, so it doesn't say how long the video is.
+    return { canvas, info: sample || !length ? '' : clock(length, length < 10) };
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(sample);
+  }
 }
 
 function blank(): HTMLCanvasElement {

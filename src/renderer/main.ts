@@ -19,7 +19,7 @@ const SORTS: [Sort, label: string, reversed: string][] = [
   ['newest', 'Newest first', 'Oldest first'], ['largest', 'Largest first', 'Smallest first'],
 ];
 const SEARCH_DELAY_MS = 120;
-const NOUNS: Record<Category, string> = { all: 'file', model: 'model', animation: 'animation', texture: 'texture', audio: 'sound' };
+const NOUNS: Record<Category, string> = { all: 'file', model: 'model', animation: 'animation', texture: 'texture', audio: 'sound', video: 'video' };
 
 const cardSize = remembered('cardSize', 128);
 // The size slider used to turn into a list at its left end.
@@ -245,7 +245,7 @@ function drawBlank(roots: Root[], { ids, counts }: QueryResult): void {
     add.onclick = () => void window.stash.addRoots();
     blank.replaceChildren(
       h('h2', {}, 'Nothing stashed yet'),
-      h('p', {}, 'Pick the folders where you keep models, animations, textures and sounds. Your files stay where they are.'),
+      h('p', {}, 'Pick the folders where you keep models, animations, textures, sounds and videos. Your files stay where they are.'),
       add,
     );
   } else if (lost) {
