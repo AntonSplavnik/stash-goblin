@@ -3,6 +3,19 @@ import { Transport } from '../ui/transport.ts';
 
 const volume = remembered('volume', 0.8);
 
+interface Settings {
+  /** What it plays, for the names of settings. */
+  what: string;
+  /** Goes before the names of the remembered settings. */
+  prefix?: string;
+  /** Whether it loops until that's changed. */
+  loops?: boolean;
+  /** Moving the timeline pauses, so it stays where it was put until Play is pressed. */
+  still?: boolean;
+  /** More buttons next to the timeline. */
+  buttons?: Node[];
+}
+
 /** Playing, seeking and volume, for sounds and videos. They share one volume, and each remember the rest themselves. */
 export class Playback {
   readonly transport: HTMLElement;
@@ -13,29 +26,30 @@ export class Playback {
   length = 0;
   private media: HTMLMediaElement;
   private player: Transport;
+  private still: boolean;
   private level = h('input', { type: 'range', min: '0', max: '1', step: '0.01', aria: { label: 'Volume' } });
   private autoplay: { get(): boolean; set(on: boolean): void };
+  private loop: { get(): boolean; set(on: boolean): void };
 
-  /** `prefix` goes before the names of the remembered settings. */
-  constructor(media: HTMLMediaElement, what: string, prefix = '', loops = false) {
+  constructor(media: HTMLMediaElement, { what, prefix = '', loops = false, still = false, buttons = [] }: Settings) {
     this.media = media;
+    this.still = still;
     this.autoplay = remembered(`${prefix}autoplay`, true);
-    const loop = remembered(`${prefix}loop`, loops);
-    this.player = new Transport(toolToggle('loop', 'Loop', loop.get(), (on) => {
-      media.loop = on;
+    const loop = (this.loop = remembered(`${prefix}loop`, loops));
+    this.player = new Transport(...buttons, toolToggle('loop', 'Loop', loop.get(), (on) => {
       loop.set(on);
+      media.loop = on && !media.paused;
     }));
     const { player, level, autoplay } = this;
     this.transport = player.element;
     media.preload = 'auto';
-    media.loop = loop.get();
     media.onplay = () => player.setPlaying(true);
     media.onpause = () => player.setPlaying(false);
     media.onended = () => {
       player.setPlaying(false);
       this.onMove();
     };
-    player.onPlay = (on) => (on ? this.play() : media.pause());
+    player.onPlay = (on) => (on ? this.play() : this.pause());
     player.onSeek = (time) => this.seek(time);
     level.oninput = () => {
       media.volume = Number(level.value);
@@ -71,8 +85,15 @@ export class Playback {
   }
 
   seek(time: number): void {
+    if (this.still) this.pause();
     this.media.currentTime = time;
     this.onMove();
+  }
+
+  /** Stops looping too. Otherwise the browser goes back to the start from the last frame, even while it's paused. */
+  pause(): void {
+    this.media.pause();
+    this.media.loop = false;
   }
 
   /** Skips a twentieth of the way, forwards or back. */
@@ -86,6 +107,7 @@ export class Playback {
 
   private play(): void {
     const { src } = this.media;
+    this.media.loop = this.loop.get();
     this.media.play().catch((e) => {
       // Moving to another file interrupts this one, which is fine.
       if (src === this.media.src && e.name !== 'AbortError') this.player.setPlaying(false);

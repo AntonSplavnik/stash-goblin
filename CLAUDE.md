@@ -104,7 +104,9 @@ itself: the protocol reports it, and the asset is queued again.
 ### Previews (`src/renderer/view`)
 
 Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView`, `SoundView` and `VideoView`. The
-last two draw on an element of their own (`surface`) and play through `Playback` (`media.ts`). The others share one WebGL
+last two draw on an element of their own (`surface`) and play through `Playback` (`media.ts`). `Frames` (`frames.ts`)
+steps videos: the browser never says the frame rate, so it aims for the middle of the next frame from when the one on show
+started (`requestVideoFrameCallback`), and learns how long frames are. The others share one WebGL
 renderer owned by `ui/viewer.ts`, which also handles loading turns and errors (`ui/problem.ts`) and keyboard control
 (`ui/steer.ts`). Only a comparison has more renderers. Rendering is on demand through a `dirty` flag.
 
@@ -261,6 +263,7 @@ With reduced motion things still fade but nothing moves. A thumbnail that's alre
 - **Videos Chromium can't decode** don't always fail: with a sound track it can read, it loads them without a picture. Check
   `videoWidth`, as `openVideo()` does.
 - **`avconvert`'s presets with alpha** refuse videos without transparency, so `convert.ts` tries a plain preset next.
+- **A paused video with `loop` on** still jumps to the start when it reaches its end, so `Playback.pause()` turns `loop` off.
 - **Drawing a `<video>` on a canvas** taints it unless `crossOrigin` is set, since `stash://asset` isn't `stash://app`.
 - **Mocap** often opens with one stray T-pose frame somewhere else. `Rig.moment()` skips the first 0.1 s when
   measuring.

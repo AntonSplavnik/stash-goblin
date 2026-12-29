@@ -299,6 +299,7 @@ export class Viewer {
     if (this.comparison.isOpen) return this.comparison.key(key);
     if (key === ' ' && this.view?.togglePlay) this.view.togglePlay();
     else if (key === 'f' && this.view?.frame) this.view.frame();
+    else if ((key === ',' || key === '.') && this.view?.step) this.view.step(key === '.' ? 1 : -1);
     else return false;
     return true;
   }

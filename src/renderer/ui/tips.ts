@@ -3,6 +3,7 @@ import { h, icon } from './dom.ts';
 const KEYS: [keys: string[], does: string][] = [
   [['←', '→', '↑', '↓'], 'Move through your files'],
   [['Space'], 'Play or pause'],
+  [[',', '.'], 'Step a video back or on by a frame'],
   [['F'], 'Fit the preview in view'],
   [['L'], 'Change the lighting'],
   [['⌘', 'F'], 'Search'],
@@ -13,7 +14,7 @@ const KEYS: [keys: string[], does: string][] = [
   [['?'], 'Show all shortcuts'],
 ];
 const PREVIEW_KEYS: [keys: string[], does: string][] = [
-  [['←', '→', '↑', '↓'], 'Turn the model, move the image, or skip through a sound or video'],
+  [['←', '→', '↑', '↓'], 'Turn the model, move the image, skip through the sound, or step through the video'],
   [['+', '−'], 'Zoom in or out'],
 ];
 const COMPARE_KEYS: [keys: string[], does: string][] = [

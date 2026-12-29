@@ -14,7 +14,7 @@ export class SoundView implements View {
   readonly tools = h('div', { class: 'tools' });
   readonly surface = h('canvas', { class: 'waveform' });
   private audio = new Audio();
-  private playback = new Playback(this.audio, 'sound');
+  private playback = new Playback(this.audio, { what: 'sound' });
   readonly options = this.playback.options;
   readonly transport = this.playback.transport;
   private wave: Waveform | null = null;

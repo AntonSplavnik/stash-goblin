@@ -41,6 +41,8 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 - Moved or renamed library folders are followed, along with everything the app remembers about their files. If a
   folder can't be found, it's marked missing and its files are hidden until you locate it or remove it. Folders
   on an unplugged drive stay listed and come back when it's plugged in again.
+- Scroll over a video to step through it frame by frame, or use the buttons next to its timeline. Moving the timeline pauses
+  it, and it stays there until you press Play.
 - Videos play and loop as soon as they're selected, and see-through ones keep their transparency. ProRes, Motion JPEG and MPEG
   videos play from a temporary copy that macOS converts first, so they take a few seconds to open.
 - AIFF and WMV files are listed but can't be played, and neither can most AVI files (Xvid, DivX, H.264) or OGV files in
@@ -53,6 +55,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 |---|---|
 | Arrows, Page Up/Down, Home, End | Move through the grid |
 | Space | Play or pause |
+| , and . | Step a video back or on by a frame |
 | F | Fit the preview in view |
 | L | Change the lighting |
 | Cmd+F | Search |
@@ -68,8 +71,8 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | Shift+Cmd+O | Add folders |
 | ? | Show all shortcuts |
 
-With the preview focused (click it or press Tab), the arrow keys turn a model, move an image or skip through a
-sound or video, and plus and minus zoom.
+With the preview focused (click it or press Tab), the arrow keys turn a model, move an image, skip through a
+sound or step a video by a frame (up and down skip further), and plus and minus zoom.
 
 The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
 list, clicking Name, Folder or Size sorts by it too, and clicking it again reverses the order. The slider sets the

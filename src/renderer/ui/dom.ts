@@ -32,6 +32,8 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.1.9-1.1 1.700M12 16.500v.01"/>',
   play: '<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.500"/>',
+  back: '<path d="M17.500 6v12l-8.500-6z" fill="currentColor"/><path d="M6 6v12"/>',
+  forward: '<path d="M6.500 6v12l8.500-6z" fill="currentColor"/><path d="M18 6v12"/>',
   loop: '<path d="M5 11V9.500A2.500 2.500 0 0 1 7.500 7H19l-3-3M19 13v1.500a2.500 2.500 0 0 1-2.500 2.500H5l3 3"/>',
   frame: '<path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/><circle cx="12" cy="12" r="2.500"/>',
   sort: '<path d="m3.500 16 3.500 3.500 3.500-3.500M7 19.500v-15M20.500 8 17 4.500 13.500 8M17 4.500v15"/>',

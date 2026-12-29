@@ -1,6 +1,7 @@
 import { assetUrl } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { h } from '../ui/dom.ts';
+import { h, tool } from '../ui/dom.ts';
+import { Frames, Scroll } from './frames.ts';
 import { Playback } from './media.ts';
 import { clock } from './sound.ts';
 import type { Shown, View } from './view.ts';
@@ -11,14 +12,31 @@ export class VideoView implements View {
   readonly surface = h('video', { playsInline: true, disablePictureInPicture: true });
   /** The video on its way has to be converted first, which can take a while. */
   onConvert: () => void = () => {};
-  // Effects and clips are mostly made to loop.
-  private playback = new Playback(this.surface, 'video', 'video-', true);
+  private frames = new Frames(this.surface);
+  private playback = new Playback(this.surface, {
+    what: 'video',
+    prefix: 'video-',
+    // Effects and clips are mostly made to loop.
+    loops: true,
+    still: true,
+    buttons: this.frameButtons(),
+  });
   readonly options = this.playback.options;
   readonly transport = this.playback.transport;
   private opening: AbortController | null = null;
 
   constructor() {
     this.surface.onclick = () => this.togglePlay();
+    const scroll = new Scroll();
+    for (const element of [this.surface, this.transport]) {
+      element.addEventListener('wheel', (e) => {
+        // A pinch.
+        if (e.ctrlKey) return;
+        e.preventDefault();
+        const frames = scroll.frames(e);
+        if (frames) this.step(frames);
+      }, { passive: false });
+    }
   }
 
   async show(asset: Asset, current: () => boolean): Promise<Shown | null> {
@@ -43,10 +61,26 @@ export class VideoView implements View {
     this.opening?.abort();
     this.opening = null;
     this.playback.stop();
+    this.frames.reset();
   }
 
-  nudge(x: number): void {
-    this.playback.skip(x);
+  /** Left and right move a frame, up and down skip further. */
+  nudge(x: number, y: number): void {
+    if (x) this.step(x);
+    else this.playback.skip(y);
+  }
+
+  step(frames: number): void {
+    if (!this.surface.readyState) return;
+    this.playback.pause();
+    this.frames.step(frames);
+  }
+
+  private frameButtons(): HTMLElement[] {
+    const buttons = [tool('back', 'Previous frame', () => this.step(-1), ','), tool('forward', 'Next frame', () => this.step(1), '.')];
+    // A click doesn't move the keyboard to them, as in other Mac apps, so Space still plays the video after it.
+    for (const button of buttons) button.onmousedown = (e) => e.preventDefault();
+    return buttons;
   }
 
   togglePlay(): void {
