@@ -57,7 +57,7 @@ export class Viewer {
     this.parent = parent;
     this.models = new ModelView(this.renderer);
     this.textures = new TextureView(this.renderer);
-    this.screen.append(this.renderer.domElement, this.sounds.canvas, this.message);
+    this.screen.append(this.renderer.domElement, this.sounds.surface, this.message);
     this.screen.onkeydown = (e) => void steer(this.view, e);
     onRightClick(this.screen, () => void this.menu());
     this.single = [
@@ -322,9 +322,8 @@ export class Viewer {
     this.view?.clear();
     this.view?.tools.remove();
     this.view = view;
-    const drawsSound = view === this.sounds;
-    this.renderer.domElement.hidden = drawsSound || !view;
-    this.sounds.canvas.hidden = !drawsSound;
+    const surface = view && (view.surface ?? this.renderer.domElement);
+    for (const s of [this.renderer.domElement, this.sounds.surface]) s.hidden = s !== surface;
     this.screen.classList.toggle('empty', true);
     if (view) this.screen.append(view.tools);
     this.stage.replaceChildren(this.screen, ...(view?.panel ? [view.panel] : []));
@@ -352,8 +351,8 @@ export class Viewer {
     const { clientWidth, clientHeight } = this.screen;
     if (!clientWidth || !clientHeight) return;
     this.renderer.setSize(clientWidth, clientHeight);
-    const { canvas } = this.sounds;
-    this.view?.resize(this.view === this.sounds ? canvas.clientWidth : clientWidth, this.view === this.sounds ? canvas.clientHeight : clientHeight);
+    const { surface } = this.view ?? {};
+    this.view?.resize(surface?.clientWidth ?? clientWidth, surface?.clientHeight ?? clientHeight);
     // Resizing clears the canvas, so draw again before the browser paints it blank.
     this.view?.tick(performance.now());
   }

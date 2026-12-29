@@ -12,6 +12,8 @@ export interface Shown {
 
 /** One kind of preview. The viewer panel owns the canvas and decides which view uses it. */
 export interface View {
+  /** What it draws on, if that's not the 3D canvas that most views share. */
+  readonly surface?: HTMLElement;
   /** Icon buttons that float over the preview, for how it's shown. */
   readonly tools: HTMLElement;
   /** Settings under the preview, one labelled line each (see `option()`). */
@@ -29,7 +31,7 @@ export interface View {
   /** Resets pan and zoom. */
   frame?(): void;
   togglePlay?(): void;
-  /** Arrow keys: turn a model, move an image, skip through a sound. Each step is -1, 0 or 1. */
+  /** Arrow keys: turn a model, move an image, skip through a sound or video. Each step is -1, 0 or 1. */
   nudge?(x: number, y: number): void;
   /** Plus and minus keys. Above 1 moves closer. */
   zoom?(factor: number): void;
