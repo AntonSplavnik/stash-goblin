@@ -1,6 +1,5 @@
 import { type Category, type Command, type Lighting, LIGHTINGS, type MenuEntry, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
 import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
-import { canCompare } from './ui/compare.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
@@ -30,7 +29,7 @@ const reversedSetting = remembered('sortReversed', false);
 const VIEWER_WIDTH = 0.42;
 const COMPARE_WIDTH = 0.6;
 const viewerWidth = remembered('viewerWidth', VIEWER_WIDTH);
-/** Two models need more room than one, so a comparison has a width of its own. */
+/** Two files need more room than one, so a comparison has a width of its own. */
 const compareWidth = remembered('compareWidth', COMPARE_WIDTH);
 
 // Opens where you left off.
@@ -47,18 +46,17 @@ const sidebar = new Sidebar(document.getElementById('sidebar')!, query.category,
 const viewer = new Viewer(document.getElementById('viewer')!);
 const grid = new Grid(cardSize.get(), listView.get());
 grid.onSelect = (asset) => void viewer.show(asset);
-// Command-click adds a model to the ones on show, or takes it off again, as it does with a selection in Finder.
+// Command-click adds a file to the ones on show, or takes it off again, as it does with a selection in Finder.
 grid.onAdd = (asset) => {
-  if (!canCompare(asset)) return true;
   if (viewer.assets.some((a) => a.id === asset.id)) {
-    viewer.closeModel(asset.id);
+    viewer.closeFile(asset.id);
     return false;
   }
   if (viewer.isComparing && !viewer.canAdd) {
-    toast('There’s no room for another model');
+    toast('There’s no room for another file');
     return false;
   }
-  viewer.addModel();
+  viewer.addFile();
   return true;
 };
 grid.onMenu = async (asset) => {
@@ -66,13 +64,13 @@ grid.onMenu = async (asset) => {
   const shown = assets.some((a) => a.id === asset.id);
   const own: MenuEntry[] = [];
   if (viewer.isComparing && shown) own.push({ id: 'close', label: 'Remove from Comparison' });
-  else if (canCompare(asset) && !shown && viewer.canAdd) {
+  else if (!shown && viewer.canAdd) {
     own.push({ id: 'add', label: viewer.isComparing ? 'Add to Comparison' : `Compare with “${viewer.asset!.name}”` });
   }
   const chosen = await window.stash.menu(asset.id, [own]);
-  if (chosen === 'close') viewer.closeModel(asset.id);
+  if (chosen === 'close') viewer.closeFile(asset.id);
   else if (chosen === 'add') {
-    viewer.addModel();
+    viewer.addFile();
     void viewer.show(asset);
   }
 };
@@ -398,8 +396,8 @@ const COMMANDS: Record<Command, () => void> = {
   'copy-path': () => void viewer.act('copy-path'),
   compare: () => viewer.toggleCompare(),
   'swap-sides': () => viewer.swapSides(),
-  'add-model': () => viewer.addModel(),
-  'close-model': () => viewer.closeModel(),
+  'add-file': () => viewer.addFile(),
+  'close-file': () => viewer.closeFile(),
   'even-widths': () => viewer.evenWidths(),
   sidebar: toggleSidebar,
   help: showHelp,

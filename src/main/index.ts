@@ -100,8 +100,8 @@ function updateMenu(state: MenuState): void {
   for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
   enable('fit', !!window && state.fit);
   enable('compare', !!window && (state.compare || state.comparing));
-  for (const id of ['swap-sides', 'close-model'] as const) enable(id, !!window && state.comparing);
-  enable('add-model', !!window && (state.comparing ? state.add : state.compare));
+  for (const id of ['swap-sides', 'close-file'] as const) enable(id, !!window && state.comparing);
+  enable('add-file', !!window && (state.comparing ? state.add : state.compare));
   enable('even-widths', !!window && state.uneven);
   for (const l of LIGHTINGS) enable(`light:${l}`, !!window && state.lit);
   const light = menu?.getMenuItemById(`light:${state.lighting}`);
@@ -165,9 +165,9 @@ function buildMenu(): void {
         { type: 'separator' },
         command('fit', 'Fit Preview in View'),
         { label: 'Lighting', submenu: LIGHTINGS.map((l) => ({ ...command(`light:${l}`, l), type: 'radio' as const })) },
-        { ...command('compare', 'Compare Models', 'Shift+Cmd+C'), type: 'checkbox' },
-        command('add-model', 'Add Model to Comparison', 'Ctrl+Cmd+T'),
-        command('close-model', 'Close Model in Comparison', 'Ctrl+Cmd+W'),
+        { ...command('compare', 'Compare Files', 'Shift+Cmd+C'), type: 'checkbox' },
+        command('add-file', 'Add File to Comparison', 'Ctrl+Cmd+T'),
+        command('close-file', 'Close File in Comparison', 'Ctrl+Cmd+W'),
         command('swap-sides', 'Swap Sides'),
         command('even-widths', 'Make Widths Equal'),
         { type: 'separator' },

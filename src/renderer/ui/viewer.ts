@@ -1,13 +1,8 @@
-import { WebGLRenderer } from 'three';
-import { PICTURE_ONLY } from '../../shared/formats.ts';
 import type { Asset, Command } from '../../shared/types.ts';
-import { SoundView } from '../view/audio.ts';
 import { lightingNow, nextLighting, setLighting } from '../view/lighting.ts';
-import { ModelView } from '../view/model.ts';
-import { TextureView } from '../view/texture.ts';
-import { VideoView } from '../view/video.ts';
+import { Previews } from '../view/previews.ts';
 import type { Shown, View } from '../view/view.ts';
-import { canCompare, Comparison } from './compare.ts';
+import { Comparison } from './compare.ts';
 import { fileSize, h, tool } from './dom.ts';
 import { explainFailure } from './problem.ts';
 import { onRightClick, steer } from './steer.ts';
@@ -38,13 +33,9 @@ export class Viewer {
   private warning = h('p', { class: 'warning' });
   /** Settings and details under the preview. */
   private inspector = h('div', { class: 'inspector' });
-  private compareButton = tool('compare', 'Compare with another model', () => this.toggleCompare(), '⇧⌘C');
+  private compareButton = tool('compare', 'Compare with another file', () => this.toggleCompare(), '⇧⌘C');
   private actions = this.fileActions();
-  private renderer = makeRenderer();
-  private models: ModelView;
-  private textures: TextureView;
-  private sounds = new SoundView();
-  private videos = new VideoView();
+  private previews = new Previews();
   private view: View | null = null;
   private shown: Asset | null = null;
   /** What was found out about the file on show. Null until its preview is ready. */
@@ -57,9 +48,7 @@ export class Viewer {
 
   constructor(parent: HTMLElement) {
     this.parent = parent;
-    this.models = new ModelView(this.renderer);
-    this.textures = new TextureView(this.renderer);
-    this.screen.append(this.renderer.domElement, this.sounds.surface, this.videos.surface, this.message);
+    this.screen.append(this.message);
     this.screen.onkeydown = (e) => void steer(this.view, e);
     onRightClick(this.screen, () => void this.menu());
     this.single = [
@@ -67,11 +56,7 @@ export class Viewer {
       this.stage, this.bar, this.inspector,
     ];
     parent.append(...this.single);
-    // Two canvases can't share a renderer, so a comparison has one more for each model it adds, made when it's needed.
-    this.comparison = new Comparison(this.models, this.renderer, () => {
-      const renderer = makeRenderer();
-      return { view: new ModelView(renderer), renderer };
-    });
+    this.comparison = new Comparison(this.previews);
     this.comparison.onChange = () => this.onShow();
     this.comparison.onDone = () => this.toggleCompare();
     new ResizeObserver(() => this.resize()).observe(this.screen);
@@ -94,7 +79,6 @@ export class Viewer {
     this.shown = asset;
     this.facts = null;
     this.actions.hidden = !asset;
-    this.compareButton.hidden = !canCompare(asset);
     this.compareButton.disabled = true;
     this.title(asset);
     this.onShow();
@@ -107,7 +91,7 @@ export class Viewer {
 
     let waiting = 'Loading…';
     const spinner = setTimeout(() => current() && this.say(waiting, true), SPINNER_MS);
-    this.videos.onConvert = () => {
+    this.previews.videos.onConvert = () => {
       this.say((waiting = 'Converting for the preview…'), true);
       // That can take a while, so what's left of the last video goes first.
       this.showControls(false);
@@ -115,7 +99,7 @@ export class Viewer {
     };
     await new Promise((r) => setTimeout(r, SETTLE_MS));
     if (!current()) return clearTimeout(spinner);
-    const view = this.viewFor(asset);
+    const view = this.previews.for(asset);
     if (view !== this.view) this.use(view);
     try {
       const shown = await view.show(asset, current);
@@ -143,12 +127,6 @@ export class Viewer {
     }
   }
 
-  private viewFor({ kind, ext }: Asset): View {
-    if (kind === 'audio') return this.sounds;
-    if (kind === 'video') return this.videos;
-    return kind === 'texture' || PICTURE_ONLY.has(ext) ? this.textures : this.models;
-  }
-
   /** Whether there's a preview that can be fitted in view. */
   get canFit(): boolean {
     if (this.comparison.isOpen) return this.comparison.canFit;
@@ -157,7 +135,7 @@ export class Viewer {
 
   /** Whether there's a model on show for the lighting to fall on. */
   get isLit(): boolean {
-    return this.comparison.isOpen ? this.comparison.canFit : this.view === this.models && this.canFit;
+    return this.comparison.isOpen ? this.comparison.isLit : this.view === this.previews.models && this.canFit;
   }
 
   /** The file on show. In a comparison, the one that the next selected file replaces. */
@@ -175,7 +153,7 @@ export class Viewer {
     return this.comparison.isOpen ? this.comparison.assets : this.shown ? [this.shown] : [];
   }
 
-  /** The models that stay in a comparison while others are selected. */
+  /** The files that stay in a comparison while others are selected. */
   get held(): Asset[] {
     return this.comparison.isOpen ? this.comparison.held : [];
   }
@@ -184,12 +162,12 @@ export class Viewer {
     return this.comparison.isOpen;
   }
 
-  /** Whether the file on show is a model that another one can be put next to. */
+  /** Whether there's a preview that another one can be put next to. */
   get canCompare(): boolean {
-    return canCompare(this.shown) && !!this.facts;
+    return !!this.shown && !!this.facts;
   }
 
-  /** Puts another model next to the one on show, or goes back to one. */
+  /** Puts another file next to the one on show, or goes back to one. */
   toggleCompare(): void {
     if (this.comparison.isOpen) {
       const { asset } = this.comparison;
@@ -197,11 +175,20 @@ export class Viewer {
       if (asset && kept) {
         this.shown = asset;
         this.facts = kept;
+        this.use(this.previews.for(asset));
+        this.screen.classList.remove('empty');
+        this.say('');
+        this.actions.hidden = false;
+        this.compareButton.disabled = false;
         this.title(asset);
         this.describe(asset, kept);
+        this.showControls(true);
         this.onShow();
       } else void this.show(asset);
-    } else if (this.shown && this.facts && this.canCompare) {
+    } else if (this.shown && this.facts) {
+      // The comparison has it now, so it's not this one's to clear any more.
+      this.view?.tools.remove();
+      this.view = null;
       for (const part of this.single) part.remove();
       this.parent.append(this.comparison.element);
       this.comparison.open(this.shown, this.facts);
@@ -214,7 +201,7 @@ export class Viewer {
     this.comparison.swap();
   }
 
-  /** Whether another model fits next to the ones on show. */
+  /** Whether another file fits next to the ones on show. */
   get canAdd(): boolean {
     return this.comparison.isOpen ? this.comparison.canAdd : this.canCompare;
   }
@@ -223,14 +210,14 @@ export class Viewer {
     return this.comparison.isUneven;
   }
 
-  /** Makes room for another model, which starts a comparison if there isn't one. */
-  addModel(): void {
+  /** Makes room for another file, which starts a comparison if there isn't one. */
+  addFile(): void {
     if (this.comparison.isOpen) this.comparison.add();
     else this.toggleCompare();
   }
 
-  /** Takes a model out of the comparison: this one, or the one that the next selected file would replace. */
-  closeModel(id?: number): void {
+  /** Takes a file out of the comparison: this one, or the one that the next selected file would replace. */
+  closeFile(id?: number): void {
     if (!this.comparison.isOpen) return;
     if (id === undefined) this.comparison.closeSide();
     else this.comparison.remove(id);
@@ -246,7 +233,7 @@ export class Viewer {
     if (!shown) return;
     const chosen = await window.stash.menu(shown.id, [[
       ...(this.canFit ? [{ id: 'fit', label: 'Fit in View' }] : []),
-      ...(this.canCompare ? [{ id: 'compare', label: 'Compare with Another Model' }] : []),
+      ...(this.canCompare ? [{ id: 'compare', label: 'Compare with Another File' }] : []),
     ]]);
     if (this.shown !== shown || this.comparison.isOpen) return;
     if (chosen === 'fit') this.view?.frame?.();
@@ -258,16 +245,11 @@ export class Viewer {
     if (this.assets.some(gone) && !(this.comparison.isOpen && this.comparison.forget(gone))) void this.show(null);
   }
 
-  /** Brings the single preview back. Returns the details of the model in it, or null if it's not the right one. */
+  /** Brings the single preview back, still without a file. Returns the details of the one that's loaded, or null if it's not the right one. */
   private endCompare(): Shown | null {
     const kept = this.comparison.close();
     this.parent.append(...this.single);
-    this.screen.prepend(this.renderer.domElement);
-    this.bar.replaceChildren(this.models.transport);
-    if (!kept) {
-      this.screen.classList.add('empty');
-      this.showControls(false);
-    }
+    if (!kept) this.use(null);
     return kept;
   }
 
@@ -338,8 +320,7 @@ export class Viewer {
     this.view?.clear();
     this.view?.tools.remove();
     this.view = view;
-    const surface = view && (view.surface ?? this.renderer.domElement);
-    for (const s of [this.renderer.domElement, this.sounds.surface, this.videos.surface]) s.hidden = s !== surface;
+    this.previews.mount(this.screen, view);
     this.screen.classList.toggle('empty', true);
     if (view) this.screen.append(view.tools);
     this.stage.replaceChildren(this.screen, ...(view?.panel ? [view.panel] : []));
@@ -364,19 +345,9 @@ export class Viewer {
   }
 
   private resize(): void {
-    const { clientWidth, clientHeight } = this.screen;
-    if (!clientWidth || !clientHeight) return;
-    this.renderer.setSize(clientWidth, clientHeight);
-    const { surface } = this.view ?? {};
-    this.view?.resize(surface?.clientWidth ?? clientWidth, surface?.clientHeight ?? clientHeight);
+    if (!this.screen.clientWidth) return;
+    this.previews.resize(this.screen, this.view);
     // Resizing clears the canvas, so draw again before the browser paints it blank.
     this.view?.tick(performance.now());
   }
-}
-
-function makeRenderer(): WebGLRenderer {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(devicePixelRatio);
-  renderer.setClearColor(0, 0);
-  return renderer;
 }

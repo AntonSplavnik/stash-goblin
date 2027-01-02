@@ -2,25 +2,30 @@ import type { Shown } from '../view/view.ts';
 
 export interface Row {
   label: string;
-  /** One for each model, in the same order. */
+  /** One for each file, in the same order. */
   values: string[];
-  /** At least two models are on show, and not all of them have the same value. */
+  /** At least two files have this detail, and not all of them have the same value. */
   differs: boolean;
 }
 
-/** Details come in this order, whichever model has them. */
-const ORDER = ['Format', 'File size', 'Size', 'Triangles', 'Vertices', 'Materials', 'Textures', 'Bones', 'Clips'];
+/** The details of a model. One that lacks any of them has none of those. */
+const MODEL = ['Size', 'Triangles', 'Vertices', 'Materials', 'Textures', 'Bones', 'Clips'];
+/** Details come in this order, whichever file has them. */
+const ORDER = ['Format', 'File size', 'Dimensions', 'Range', 'Length', 'Channels', ...MODEL];
+/** What a file has for a detail that its kind doesn't have, such as the triangles of a sound. */
+const NOTHING = '–';
 
-/** Lines up the details of several models. Null stands for a side with nothing on it, which leaves its column empty. */
-export function compareDetails(models: ([string, string][] | null)[]): Row[] {
-  const sides = models.map((rows) => rows && new Map(rows));
+/** Lines up the details of several files. Null stands for a side with nothing on it, which leaves its column empty. */
+export function compareDetails(files: ([string, string][] | null)[]): Row[] {
+  const sides = files.map((rows) => rows && new Map(rows));
   const labels = [...new Set(sides.flatMap((side) => [...(side?.keys() ?? [])]))];
   const place = (label: string) => (ORDER.indexOf(label) + 1 || ORDER.length + 1);
   labels.sort((x, y) => place(x) - place(y));
   return labels.map((label) => {
     // A model without bones doesn't list any, which is worth saying next to one that has them.
-    const values = sides.map((side) => (side ? side.get(label) ?? 'None' : ''));
-    return { label, values, differs: new Set(values.filter((_, i) => sides[i])).size > 1 };
+    const none = (side: Map<string, string>) => (MODEL.includes(label) && MODEL.some((l) => side.has(l)) ? 'None' : NOTHING);
+    const values = sides.map((side) => (side ? side.get(label) ?? none(side) : ''));
+    return { label, values, differs: new Set(values.filter((value) => value && value !== NOTHING)).size > 1 };
   });
 }
 

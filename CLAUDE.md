@@ -98,8 +98,8 @@ itself: the protocol reports it, and the asset is queued again.
 - `picture/<path>` turns PSD and HEIC into PNG with macOS Quick Look. For `.blend` it uses the preview Blender embeds
   in the file (`blend.ts`).
 - `converted/<path>` serves a copy of a video that Chromium can't play, made by macOS's `avconvert` (`convert.ts`). With
-  `?sample` it's only the first two seconds, for a thumbnail. One whole copy is kept at a time, in `converted/` in the data
-  folder, which is emptied on start and on quit.
+  `?sample` it's only the first two seconds, for a thumbnail. Whole copies are kept for the videos on show (the page
+  tells with `keepVideos`), in `converted/` in the data folder, which is emptied on start and on quit.
 - `thumb/<key>` serves cached thumbnails.
 
 ### Previews (`src/renderer/view`)
@@ -108,7 +108,8 @@ Each kind of preview implements `View` (`view.ts`): `ModelView`, `TextureView`, 
 last two draw on an element of their own (`surface`) and play through `Playback` (`media.ts`). `Frames` (`frames.ts`)
 steps videos: the browser never says the frame rate, so it aims for the middle of the next frame from when the one on show
 started (`requestVideoFrameCallback`), and learns how long frames are. The others share one WebGL
-renderer owned by `ui/viewer.ts`, which also handles loading turns and errors (`ui/problem.ts`) and keyboard control
+renderer. `Previews` (`previews.ts`) is one of each with their renderer, for one place on the page, and picks the one for a file.
+`ui/viewer.ts` handles loading turns and errors (`ui/problem.ts`) and keyboard control
 (`ui/steer.ts`). Only a comparison has more renderers. Rendering is on demand through a `dirty` flag.
 
 Models:
@@ -142,12 +143,12 @@ Models:
 
 Thumbnails (`thumb.ts`) reuse this code, so they match the preview.
 
-### Comparing models (`ui/compare.ts`)
+### Comparing files (`ui/compare.ts`)
 
-`Comparison` takes the place of the single preview's elements in `#viewer` while it's open. It has two to four `Side`s, each a
-`ModelView` with its own renderer, since a renderer draws to one canvas. The `primary` side borrows the viewer's own
-`ModelView` and canvas, so the model on show doesn't load again. The others are made when they're needed, and closed ones
-wait in `spare`, since a `ModelView` listens for theme and lighting changes for good. `handOver()` marks a view changing
+`Comparison` takes the place of the single preview's elements in `#viewer` while it's open. It has two to four `Side`s, each with
+its own `Previews`, since a renderer draws to one canvas, so each takes any kind of file. The `primary` side borrows the viewer's
+own `Previews`, so the file on show doesn't load again. The others are made when they're needed, and closed ones
+wait in `spare`, since a `ModelView` listens for theme and lighting changes for good. `handOver()` marks the views changing
 hands, both ways.
 
 - It follows Aperture and Lightroom: the selected file goes to one side (`target`, the highlighted name) and the others
@@ -161,7 +162,11 @@ hands, both ways.
 - Same scale sets `ModelView.room`, the space in metres that all models fit in, standing on the floor, and the narrowest
   side's shape. It only holds if the pictures are equally high, so the panes share their rows through `subgrid`.
   `metresPerUnit` in `load.ts` knows the unit of FBX, glTF, DAE and USDZ. For other formats a unit counts as a metre, and a note says so.
-- One toolbar works on all views. Settings for a single model (Stand upright, Show as, images) stay in the single preview.
+- Only files of a kind are linked. Images have a `Spot`: zoom divided by the zoom at which the image fits, and the centre as a
+  share of its size, so images of any resolution line up. Same scale gives all of them one fitting zoom (`TextureView.most`).
+- `mix()` decides what's heard: a sound that starts stops other sounds, and of several videos only the last one started isn't
+  muted. A sound and a video play together. Moving a `<video>` on the page within one task doesn't pause it.
+- One toolbar works on all views, with the buttons for the kinds of files that are there. Settings for a single file (Stand upright, Show as, images, exposure, speed, looping) stay in the single preview.
 - `differences.ts` lines up the details. A `ModelView` only reports `Shown.size` for this; the single preview doesn't show it.
 - The panel has its own remembered width while comparing (`compareWidth`). `Grid.mark` outlines the held files.
 

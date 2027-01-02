@@ -29,6 +29,19 @@ test('among several models, one that is different is enough, and empty sides don
   ]);
 });
 
+test('files of different kinds only differ in what both of them have', () => {
+  const rows = compareDetails([
+    [['Format', 'GLB'], ['Triangles', '1,200']],
+    [['Format', 'PNG'], ['Dimensions', '512 × 512']],
+    [['Format', 'PNG'], ['Dimensions', '1024 × 1024']],
+  ]);
+  assert.deepEqual(rows, [
+    { label: 'Format', values: ['GLB', 'PNG', 'PNG'], differs: true },
+    { label: 'Dimensions', values: ['–', '512 × 512', '1024 × 1024'], differs: true },
+    { label: 'Triangles', values: ['1,200', '–', '–'], differs: false },
+  ]);
+});
+
 test('sizes are in metres, in centimetres when small, and plain numbers when the file has no unit', () => {
   assert.equal(sizeText({ sides: [1.8, 0.6, 0.404], known: true }), '1.80 × 0.60 × 0.40 m');
   assert.equal(sizeText({ sides: [0.25, 0.1, 0.004], known: true }), '25.0 × 10.0 × 0.40 cm');

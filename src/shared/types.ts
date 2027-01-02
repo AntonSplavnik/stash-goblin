@@ -32,7 +32,7 @@ export const LIGHTINGS = ['Studio', 'Daylight', 'Overcast', 'Sunset', 'Dark room
 export type Lighting = (typeof LIGHTINGS)[number];
 
 /** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
-export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'add-model' | 'close-model' | 'even-widths' | 'sidebar' | 'help' | `light:${Lighting}`;
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'add-file' | 'close-file' | 'even-widths' | 'sidebar' | 'help' | `light:${Lighting}`;
 /** What the page is showing, so the menu bar can tick and dim its commands. */
 export interface MenuState {
   list: boolean;
@@ -45,13 +45,13 @@ export interface MenuState {
   lighting: Lighting;
   /** There's a model on show for the lighting to fall on. */
   lit: boolean;
-  /** Several models are on show, next to each other. */
+  /** Several files are on show, next to each other. */
   comparing: boolean;
   /** There's room for one more of them. */
   add: boolean;
   /** They aren't all equally wide. */
   uneven: boolean;
-  /** The file on show is a model that another one can be put next to. */
+  /** The file on show has a preview that another one can be put next to. */
   compare: boolean;
 }
 

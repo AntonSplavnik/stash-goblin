@@ -343,11 +343,11 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .screen > .tools :is([aria-pressed='true'], .chosen), .screen > .tools :is([aria-pressed='true'], .chosen):hover { background: var(--select); }
 .zoom { min-width: 40px; padding: 0 4px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
-/* ---- Comparing models ---- */
+/* ---- Comparing files ---- */
 .compare { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--faint); }
-/* One row of buttons for all models */
+/* One row of buttons for all files */
 .compare > .tools { flex: none; gap: 2px; padding: 0 12px 8px 16px; }
 .compare > .tools .choice { margin-left: -2px; }
 .compare > .tools .gap { flex: 1; }
@@ -366,13 +366,16 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .caption .label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .caption:hover { background: var(--hover); }
 .caption[aria-pressed='true'] { background: var(--select); color: var(--text); font-weight: 500; box-shadow: inset 0 0 0 1px var(--select-line); }
-/* Speed and looping are set in the single preview and count here too */
-.pane .transport > :is(select, .tool) { display: none; }
+.volume { display: inline-flex; align-items: center; gap: 4px; color: var(--soft); }
+.volume input { width: 88px; margin: 0 6px 0 0; }
+/* Speed and looping are set in the single preview and count here too. Only a video has other buttons, for its frames. */
+.pane .transport > :is(select, .tool[aria-label^='Loop']) { display: none; }
 .bar { container-type: inline-size; }
+@container (max-width: 330px) { .pane .transport > .tool { display: none; } }
 @container (max-width: 210px) { .pane .time { display: none; } }
 .compare .inspector { max-height: 42%; }
-.compare .warning { white-space: pre-line; }
-/* With two models the names of the values sit between them, so each value is on the side of its own model */
+.compare :is(.note, .warning) { white-space: pre-line; }
+/* With two files the names of the values sit between them, so each value is on the side of its own file */
 .differences { width: 100%; border-collapse: collapse; table-layout: fixed; line-height: 22px; font-variant-numeric: tabular-nums; }
 .differences .labels { width: 100px; }
 .differences th { padding: 0; font-size: 12px; font-weight: 400; color: var(--faint); }
@@ -382,6 +385,8 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 13px; heigh
 .differences thead th { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px; color: var(--soft); }
 .differences .differs td { color: var(--text); font-weight: 600; }
 @container (max-width: 620px) { .compare > .tools .label { display: none; } }
+/* Models and images together need the buttons of both */
+@container (max-width: 960px) { .compare > .tools.crowded .label { display: none; } }
 /* Narrow pictures still show more of a model than flat ones above each other, so they stay side by side */
 @container (max-width: 459px) {
   .compare > .tools { padding: 0 8px 8px 12px; }

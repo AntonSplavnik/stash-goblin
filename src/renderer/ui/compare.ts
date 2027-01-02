@@ -1,9 +1,12 @@
-import { Vector3, type WebGLRenderer } from 'three';
-import { PICTURE_ONLY } from '../../shared/formats.ts';
+import { Vector3 } from 'three';
 import type { Asset } from '../../shared/types.ts';
+import { CHANNELS } from '../view/image.ts';
 import { onLighting } from '../view/lighting.ts';
-import { lightingMenu, ModelView, type Place, SHADING, SHADING_ICONS, showGrid } from '../view/model.ts';
-import type { Shown } from '../view/view.ts';
+import { volumeSlider } from '../view/media.ts';
+import { lightingMenu, type ModelView, type Place, SHADING, SHADING_ICONS, showGrid } from '../view/model.ts';
+import { Previews } from '../view/previews.ts';
+import { actualButton, type Channel, type Spot, type TextureView, tileToggle } from '../view/texture.ts';
+import type { Shown, View } from '../view/view.ts';
 import { compareDetails, sizeText } from './differences.ts';
 import { choice, divider, fileSize, h, icon, type IconName, remembered, tool, toolToggle } from './dom.ts';
 import { explainFailure } from './problem.ts';
@@ -12,28 +15,26 @@ import { onRightClick, steer } from './steer.ts';
 const SETTLE_MS = 70;
 const SPINNER_MS = 250;
 
-/** Turning or zooming one model does the same to the others. */
+/** Turning or zooming one model or image does the same to the others of its kind. */
 const linked = remembered('compareLinked', true);
-/** All models are drawn at the same scale, standing on the same floor, instead of each filling its side. */
+/** All models are drawn at the same scale, standing on the same floor, and all images at the same zoom, instead of each filling its side. */
 const sameScale = remembered('compareSameScale', false);
-
-/** Whether the file has a 3D preview. Blender files only have a picture. */
-export const canCompare = (asset: Asset | null): asset is Asset => asset?.kind === 'model' && !PICTURE_ONLY.has(asset.ext);
 
 /** As many as can still be told apart in one row. */
 const MOST = 4;
-/** The narrowest a model gets, by adding another or by dragging a divider. */
+/** The narrowest a side gets, by adding another or by dragging a divider. */
 const NARROWEST = 120;
 /** How much an arrow key moves a divider. */
 const DIVIDER_STEP = 16;
-const EMPTY = 'Select a model in the list to see it here';
+const EMPTY = 'Select a file in the list to see it here';
 
-/** One of the models, with its own view and its own canvas. */
+/** One of the files. Two canvases can't share a renderer, so each side has previews of its own. */
 class Side {
   asset: Asset | null = null;
   shown: Shown | null = null;
-  readonly view: ModelView;
-  readonly renderer: WebGLRenderer;
+  /** The preview for this kind of file. */
+  view: View | null = null;
+  readonly previews: Previews;
   /** Its name, and the switch that says the next file goes here. */
   readonly caption = h('button', { class: 'caption' });
   readonly closeButton = h('button', { class: 'tool close' }, icon('close'));
@@ -45,25 +46,39 @@ class Side {
   private bar = h('div', { class: 'bar' });
   private turn = 0;
 
-  constructor(view: ModelView, renderer: WebGLRenderer) {
-    this.view = view;
-    this.renderer = renderer;
+  constructor(previews: Previews) {
+    this.previews = previews;
+    this.screen.append(this.message);
     this.pane = h('div', { class: 'pane', role: 'group' }, this.head, this.screen, this.bar);
   }
 
-  /** There's a model to look at. */
+  /** There's something to look at, or to listen to. */
   get ready(): boolean {
     return !!this.shown;
   }
 
-  mount(): void {
-    this.screen.replaceChildren(this.renderer.domElement, this.message);
-    this.renderer.domElement.hidden = false;
-    this.bar.replaceChildren(this.view.transport);
+  /** The model on show, if it's a model. */
+  get model(): ModelView | null {
+    const { models } = this.previews;
+    return this.shown && this.view === models ? models : null;
   }
 
-  /** Takes a model that's already loaded. */
+  /** The image on show, if it's an image. */
+  get image(): TextureView | null {
+    const { textures } = this.previews;
+    return this.shown && this.view === textures ? textures : null;
+  }
+
+  /** Puts a kind of preview on the page. */
+  private use(view: View | null): void {
+    this.view = view;
+    this.previews.mount(this.screen, view);
+    this.bar.replaceChildren(view?.transport ?? '');
+  }
+
+  /** Takes a file that's already loaded. */
   adopt(asset: Asset, shown: Shown): void {
+    this.use(this.previews.for(asset));
     this.asset = asset;
     this.shown = shown;
     this.turn++;
@@ -71,11 +86,18 @@ class Side {
     this.settle();
   }
 
+  /** Lets go of the file without closing it, since the single preview goes on with it. */
+  release(): void {
+    this.turn++;
+    this.asset = this.shown = this.view = null;
+  }
+
   empty(text: string | HTMLElement): void {
     this.turn++;
     this.asset = null;
     this.shown = null;
-    this.view.clear();
+    this.view?.clear();
+    this.use(null);
     this.say(text);
     this.settle();
   }
@@ -85,15 +107,27 @@ class Side {
     const turn = ++this.turn;
     const current = () => turn === this.turn;
     this.asset = asset;
-    if (!canCompare(asset)) {
-      this.fail(h('div', { class: 'problem' }, h('h2', {}, 'Only models and animations can be compared'), h('p', {}, 'Select one of those to see it here.')));
-      return true;
-    }
-    const spinner = setTimeout(() => current() && this.say('Loading…', true), SPINNER_MS);
+    let waiting = 'Loading…';
+    const spinner = setTimeout(() => current() && this.say(waiting, true), SPINNER_MS);
+    this.previews.videos.onConvert = () => {
+      if (!current()) return;
+      this.say((waiting = 'Converting for the preview…'), true);
+      // That can take a while, so what's left of the last video goes first.
+      this.shown = null;
+      this.settle();
+    };
     try {
       await new Promise((r) => setTimeout(r, SETTLE_MS));
       if (!current()) return false;
-      const shown = await this.view.show(asset, current);
+      const view = this.previews.for(asset);
+      if (view !== this.view) {
+        this.view?.clear();
+        this.shown = null;
+        this.use(view);
+        this.settle();
+        this.resize();
+      }
+      const shown = await view.show(asset, current);
       if (!shown || !current()) return false;
       this.shown = shown;
       this.say('');
@@ -112,7 +146,7 @@ class Side {
 
   private fail(problem: HTMLElement): void {
     this.shown = null;
-    this.view.clear();
+    this.view?.clear();
     this.say(problem);
     this.settle();
   }
@@ -128,23 +162,33 @@ class Side {
     this.message.hidden = !text;
   }
 
-  /** Matches the canvas to its place on the page, which also clears it, so it has to be drawn again before the next paint. */
+  /** The size it was last drawn for. */
+  private drawn = '';
+
+  /** Whether its place on the page has another size than it was last drawn for. */
+  get isStale(): boolean {
+    return this.drawn !== this.space;
+  }
+
+  private get space(): string {
+    return `${this.screen.clientWidth} × ${this.screen.clientHeight}`;
+  }
+
+  /** Clears the picture, so it has to be drawn again before the next paint. */
   resize(): void {
-    const { clientWidth, clientHeight } = this.screen;
-    if (!clientWidth || !clientHeight) return;
-    this.renderer.setSize(clientWidth, clientHeight);
-    this.view.resize(clientWidth, clientHeight);
+    this.drawn = this.space;
+    this.previews.resize(this.screen, this.view);
   }
 }
 
-/** Two to four models next to each other, in place of the single preview. The files you select go to one of them, the others stay. */
+/** Two to four files of any kind next to each other, in place of the single preview. The files you select go to one of them, the others stay. */
 export class Comparison {
   readonly element = h('div', { class: 'compare' });
   /** Another file is on show, or the next one goes to another side. */
   onChange: () => void = () => {};
   onDone: () => void = () => {};
+  /** The one with the single preview's own previews. */
   private primary: Side;
-  private makeView: () => { view: ModelView; renderer: WebGLRenderer };
   /** In the order they're on show. */
   private sides: Side[] = [];
   /** Sides that were closed, for the next time one is added. */
@@ -155,30 +199,39 @@ export class Comparison {
   private opened = false;
   /** Which side the next file goes to, counted from the left. */
   private target = 1;
-  /** The side that was turned or zoomed last. With linked views the others follow it. */
+  /** The side that was turned or zoomed last. With linked views the others like it follow. */
   private leader: Side;
+  /** The sides that played something, the latest last. */
+  private played: Side[] = [];
+  /** How all models and all images are shown, also ones that come later. */
   private bones = false;
+  private channel: Channel = 'RGBA';
+  private tile = false;
+  private volume = h('label', { class: 'volume', title: 'Volume' }, icon('audio'), volumeSlider());
   private hint = h('p', { class: 'hint', role: 'status' });
-  private tools = h('div', { class: 'tools', role: 'toolbar', aria: { label: 'View of all models' } });
+  private tools = h('div', { class: 'tools', role: 'toolbar', aria: { label: 'View of all files' } });
   private panes = h('div', { class: 'panes' });
   private table = h('table', { class: 'differences' });
   private note = h('p', { class: 'note' });
   private warning = h('p', { class: 'warning' });
 
-  constructor(view: ModelView, renderer: WebGLRenderer, makeView: () => { view: ModelView; renderer: WebGLRenderer }) {
-    this.primary = this.leader = this.wire(new Side(view, renderer));
-    this.makeView = makeView;
+  /** Draws a side again when it gets another size, which a playback bar that comes or goes does to all of them. */
+  private sizes = new ResizeObserver(() => {
+    if (this.opened && this.sides.some((s) => s.isStale)) this.layout();
+  });
+
+  constructor(previews: Previews) {
+    this.primary = this.leader = this.wire(new Side(previews));
     const done = h('button', { class: 'button', title: 'Go back to one preview (Esc)' }, 'Done');
     done.onclick = () => this.onDone();
     onLighting(() => this.opened && this.drawTools());
     this.element.append(
-      h('header', { class: 'title' }, h('div', { class: 'names' }, h('h1', {}, 'Compare models'), this.hint), done),
+      h('header', { class: 'title' }, h('div', { class: 'names' }, h('h1', {}, 'Compare files'), this.hint), done),
       this.tools, this.panes,
       h('div', { class: 'inspector' }, this.table, this.note, this.warning),
     );
     new ResizeObserver(() => {
       if (!this.opened) return;
-      this.layout();
       // Whether there's room for another depends on the width.
       this.drawTools();
       this.onChange();
@@ -209,34 +262,41 @@ export class Comparison {
   }
 
   get canFit(): boolean {
-    return this.sides.some((s) => s.ready);
+    return this.sides.some((s) => s.model || s.image);
   }
 
-  /** Whether another model can be added, or an empty side is still waiting for one. */
+  /** Whether there's a model on show for the lighting to fall on. */
+  get isLit(): boolean {
+    return this.sides.some((s) => s.model);
+  }
+
+  /** Whether another file can be added, or an empty side is still waiting for one. */
   get canAdd(): boolean {
     return this.opened && (this.sides.some((s) => !s.asset) || !this.full);
   }
 
   /** Why no other side fits. Empty if one does. */
   private get full(): string {
-    if (this.sides.length >= MOST) return `${MOST} models are the most that fit`;
+    if (this.sides.length >= MOST) return `${MOST} files are the most that fit`;
     const each = (this.panes.clientWidth - this.sides.length) / (this.sides.length + 1);
-    return each < NARROWEST ? 'Make the preview wider to add another model' : '';
+    return each < NARROWEST ? 'Make the preview wider to add another file' : '';
   }
 
   get isUneven(): boolean {
     return this.opened && this.widths.some((w) => Math.abs(w - this.widths[0]) > 1e-3);
   }
 
-  /** Starts with the model that's already on show, and room for another next to it. */
+  /** Starts with the file that's already on show, and room for another next to it. */
   open(asset: Asset, shown: Shown): void {
     const { primary } = this;
     this.opened = true;
     this.leader = primary;
-    this.bones = primary.view.bonesShown;
-    primary.view.handOver();
-    primary.mount();
+    this.played = [primary];
+    primary.previews.handOver();
     primary.adopt(asset, shown);
+    this.bones = !!primary.model?.bonesShown;
+    this.channel = primary.image?.channelNow ?? 'RGBA';
+    this.tile = !!primary.image?.isTiled;
     this.sides = [primary];
     this.spare = this.spare.filter((s) => s !== primary);
     // Even in a narrow preview: it gets wider for a comparison.
@@ -244,7 +304,7 @@ export class Comparison {
     this.draw();
   }
 
-  /** Makes room for another model at the end. The next file goes there. If a side is still empty, that one is used. */
+  /** Makes room for another file at the end. The next file goes there. If a side is still empty, that one is used. */
   add(): void {
     if (!this.canAdd) return;
     const empty = this.sides.findIndex((s) => !s.asset);
@@ -255,23 +315,18 @@ export class Comparison {
 
   private addSide(): void {
     const [first] = this.sides;
-    const side = this.spare.pop() ?? this.make();
-    side.view.setShading(first.view.shadingNow);
-    side.view.setSpin(first.view.isSpinning);
-    side.mount();
+    // The first side has the single preview's own. The others are made when they're needed, and kept.
+    const side = this.spare.pop() ?? this.wire(new Side(new Previews()));
+    const { models } = side.previews;
+    models.setShading(first.previews.models.shadingNow);
+    models.setSpin(first.previews.models.isSpinning);
     side.empty(EMPTY);
     this.sides.push(side);
     this.target = this.sides.length - 1;
     this.arrange();
   }
 
-  /** The first side has the viewer's own view. The others are made when they're needed, and kept. */
-  private make(): Side {
-    const { view, renderer } = this.makeView();
-    return this.wire(new Side(view, renderer));
-  }
-
-  /** Takes a model off. With one left there's nothing to compare it with, so that goes back to a single preview. */
+  /** Takes a file off. With one left there's nothing to compare it with, so that goes back to a single preview. */
   closeSide(side = this.sides[this.target]): void {
     const at = this.sides.indexOf(side);
     if (at < 0) return;
@@ -298,19 +353,20 @@ export class Comparison {
     side.empty('');
     this.spare.push(side);
     // An idle canvas shouldn't hold on to a big picture.
-    side.renderer.setSize(1, 1);
+    side.previews.renderer.setSize(1, 1);
   }
 
-  /** Gives the first view back. If it's the one with the file this was about, that stays loaded and its details are returned. */
+  /** Gives the single preview's own back. If it's the one with the file this was about, that stays loaded and its details are returned. */
   close(): Shown | null {
     const { primary, asset } = this;
     const kept = asset && primary.asset === asset ? primary.shown : null;
     this.opened = false;
     this.element.remove();
     for (const side of this.sides) if (side !== primary) this.putAway(side);
-    if (!kept) primary.empty('');
+    if (kept) primary.release();
+    else primary.empty('');
     this.sides = [];
-    primary.view.handOver();
+    primary.previews.handOver();
     return kept;
   }
 
@@ -336,14 +392,18 @@ export class Comparison {
     return true;
   }
 
-  /** Shows a model that just arrived the way the others are shown. If it failed, they have the scale to themselves again. */
+  /** Shows a file that just arrived the way the others like it are shown. If it failed, they have the scale to themselves again. */
   private welcome(side: Side): void {
-    const other = this.leader !== side && this.leader.ready ? this.leader : this.sides.find((s) => s !== side && s.ready);
-    side.view.setBones(this.bones);
+    side.model?.setBones(this.bones);
+    side.image?.setChannel(this.channel);
+    side.image?.setTile(this.tile);
+    // It follows the ones that were there already.
+    const alike = (s: Side) => s !== side && ((side.model && s.model) || (side.image && s.image));
+    const other = alike(this.leader) && this.sides.includes(this.leader) ? this.leader : this.sides.find(alike);
     if (other) this.leader = other;
     // The playback bar under it may have come or gone, which changes the height of all sides.
     for (const s of this.sides) s.resize();
-    this.fit(other?.view.place);
+    this.fit(true, !side.model);
   }
 
   /** Puts the sides next to each other, equally wide, with a divider between each two. */
@@ -363,10 +423,10 @@ export class Comparison {
     this.describeDividers();
   }
 
-  /** Fits everything to the size it has now. Each model is seen from the same side as before. */
+  /** Fits everything to the size it has now. Each model is seen from the same side as before, and each image at the same spot. */
   private layout(): void {
     for (const side of this.sides) side.resize();
-    this.fit(this.lead?.view.place, true);
+    this.fit(true, true);
     this.tick(performance.now());
   }
 
@@ -381,7 +441,7 @@ export class Comparison {
   private makeDivider(at: number): HTMLElement {
     const line = h('div', {
       class: 'split', role: 'separator', tabIndex: 0, title: 'Drag to resize. Double-click to make all equally wide.',
-      aria: { orientation: 'vertical', label: 'Resize the models next to it' },
+      aria: { orientation: 'vertical', label: 'Resize the previews next to it' },
     });
     const left = () => this.sides[at].screen;
     /** How far from the line the pointer took hold, so the line doesn't jump to it. */
@@ -422,10 +482,16 @@ export class Comparison {
     }
   }
 
-  /** Fits all in view, together or each on its own. Then moves the camera to `place`, or leaves it at the front. */
-  private fit(place?: Place, measured = false): void {
-    const views = this.sides.filter((s) => s.ready).map((s) => s.view);
-    const kept = views.map((view) => (linked.get() ? place : place && view.place));
+  /** Fits all in view. With `keep` they're then seen from where they were, or with linked views from where the leader was. */
+  private fit(keep = false, measured = false): void {
+    this.fitModels(keep, measured);
+    this.fitImages(keep);
+  }
+
+  private fitModels(keep: boolean, measured: boolean): void {
+    const views = this.sides.flatMap((s) => s.model ?? []);
+    const place = this.lead('model')?.place;
+    const kept = views.map((view) => (keep ? (linked.get() ? place : view.place) : undefined));
     if (!measured) for (const view of views) view.measure();
     const scaled = sameScale.get() && views.length > 1;
     // At one scale all have to stand equally far away, so the narrowest decides how far.
@@ -438,9 +504,22 @@ export class Comparison {
     });
   }
 
+  private fitImages(keep: boolean): void {
+    const views = this.sides.flatMap((s) => s.image ?? []);
+    const spot = this.lead('image')?.spot;
+    const kept = views.map((view) => (keep ? (linked.get() ? spot : view.spot) : undefined));
+    // At one scale the one that needs the smallest zoom to fit decides for all.
+    const most = sameScale.get() && views.length > 1 ? Math.min(...views.map((v) => v.fits)) : Infinity;
+    views.forEach((view, i) => {
+      view.most = most;
+      view.frame();
+      if (kept[i]) view.spot = kept[i];
+    });
+  }
+
   /**
    * The side that the next file goes to changes places with the one before it. The next file still goes to the same place,
-   * so with two models this picks which one stays.
+   * so with two files this picks which one stays.
    */
   swap(): void {
     if (!this.opened) return;
@@ -460,35 +539,68 @@ export class Comparison {
   key(key: string): boolean {
     if (key === ' ') this.togglePlay();
     else if (key === 'f') this.fit();
+    else if (key === ',' || key === '.') for (const side of this.sides) side.ready && side.view!.step?.(key === '.' ? 1 : -1);
     else if (key === 'x') this.swap();
     else if (key === 'Escape') this.onDone();
     else return false;
     return true;
   }
 
-  /** Plays or pauses all, so none runs on alone. */
+  /** Plays or pauses all, so none runs on alone. Of several sounds only the last one that played is started. */
   private togglePlay(): void {
-    const views = this.sides.filter((s) => s.ready && s.view.canPlay).map((s) => s.view);
-    const playing = views.some((v) => v.isPlaying);
-    for (const view of views) if (view.isPlaying === playing) view.togglePlay();
+    const sides = this.sides.filter((s) => s.ready && s.view!.canPlay);
+    if (sides.some((s) => s.view!.isPlaying)) {
+      for (const { view } of sides) if (view!.isPlaying) view!.togglePlay!();
+      return;
+    }
+    // The one that's started last is the one that's heard, so that stays the same.
+    sides.sort((a, b) => this.played.indexOf(a) - this.played.indexOf(b));
+    const isSound = (s: Side) => s.view === s.previews.sounds;
+    const sound = sides.findLast(isSound);
+    for (const side of sides) if (!isSound(side) || side === sound) side.view!.togglePlay!();
   }
 
-  /** The side the others follow. */
-  private get lead(): Side | undefined {
-    return this.leader.ready && this.sides.includes(this.leader) ? this.leader : this.sides.find((s) => s.ready);
+  /**
+   * Something started or stopped playing on this side. Two sounds at once are just noise, so a sound stops the others. Videos
+   * all play on, to be compared, but only the last one that was started is heard. A sound can play to a video.
+   */
+  private mix(side: Side): void {
+    if (!this.opened) return;
+    const { sides } = this;
+    if (side.view?.isPlaying && sides.includes(side)) {
+      this.played = [...this.played.filter((s) => s !== side), side];
+      if (side.view === side.previews.sounds) {
+        for (const { previews } of sides) if (previews !== side.previews && previews.sounds.isPlaying) previews.sounds.togglePlay();
+      }
+    }
+    const heard = this.played.findLast((s) => sides.includes(s) && s.previews.videos.isPlaying);
+    for (const s of sides) s.previews.videos.muted = !!heard && s !== heard;
+  }
+
+  /** The model or image that the others of its kind follow. */
+  private lead(kind: 'model'): ModelView | null | undefined;
+  private lead(kind: 'image'): TextureView | null | undefined;
+  private lead(kind: 'model' | 'image') {
+    const { leader, sides } = this;
+    return (leader[kind] && sides.includes(leader) ? leader : sides.find((s) => s[kind]))?.[kind];
   }
 
   tick(now: number): void {
-    const { lead } = this;
-    if (!lead) return;
-    lead.view.follows = false;
-    lead.view.tick(now);
-    const place = linked.get() ? lead.view.place : null;
-    for (const { view, ready } of this.sides) {
-      if (!ready || view === lead.view) continue;
-      view.follows = !!place;
-      if (place && !same(place, view.place)) view.place = place;
-      view.tick(now);
+    const model = this.lead('model');
+    const image = this.lead('image');
+    if (model) {
+      model.follows = false;
+      model.tick(now);
+    }
+    const place = linked.get() ? model?.place : undefined;
+    const spot = linked.get() ? image?.spot : undefined;
+    for (const side of this.sides) {
+      if (!side.ready || side.view === model) continue;
+      if (side.model) {
+        side.model.follows = !!place;
+        if (place && !same(place, side.model.place)) side.model.place = place;
+      } else if (side.image && side.image !== image && spot && !sameSpot(spot, side.image.spot)) side.image.spot = spot;
+      side.view!.tick(now);
     }
   }
 
@@ -509,6 +621,8 @@ export class Comparison {
       this.draw();
     };
     side.closeButton.onclick = () => this.closeSide(side);
+    for (const { playback } of [side.previews.sounds, side.previews.videos]) playback.onState = () => this.mix(side);
+    this.sizes.observe(side.screen);
     const lead = () => (this.leader = side);
     // Before the camera controls hear of it.
     side.screen.addEventListener('pointerdown', lead, { capture: true });
@@ -530,7 +644,7 @@ export class Comparison {
         ...(at !== this.target ? [{ id: 'target', label: 'Replace with Next Selected File' }] : []),
         ...(at > 0 ? [{ id: 'left', label: two ? 'Swap Sides' : 'Move Left' }] : []),
         ...(at < this.sides.length - 1 ? [{ id: 'right', label: two ? 'Swap Sides' : 'Move Right' }] : []),
-        ...(this.canAdd && this.sides.every((s) => s.asset) ? [{ id: 'add', label: 'Add Another Model' }] : []),
+        ...(this.canAdd && this.sides.every((s) => s.asset) ? [{ id: 'add', label: 'Add Another File' }] : []),
         ...(this.isUneven ? [{ id: 'even', label: 'Make Widths Equal' }] : []),
       ],
       [
@@ -551,7 +665,7 @@ export class Comparison {
     }
   }
 
-  /** Moves a model one place along. The side that the next file goes to moves with it. */
+  /** Moves a file one place along. The side that the next file goes to moves with it. */
   private move(side: Side, by: -1 | 1): void {
     if (this.sides.length === 2) return this.swap();
     const { sides } = this;
@@ -566,14 +680,14 @@ export class Comparison {
   private draw(): void {
     if (!this.opened) return;
     this.sides.forEach((side, i) => {
-      const name = side.asset?.name ?? 'No model yet';
+      const name = side.asset?.name ?? 'No file yet';
       side.caption.replaceChildren(h('span', { class: 'label' }, name));
       side.caption.title = `${side.asset ? `${side.asset.path}\n` : ''}Show the next file you select here`;
       side.caption.setAttribute('aria-pressed', String(i === this.target));
       side.closeButton.title = side.asset ? `Close “${name}”` : 'Close this empty side';
       side.closeButton.setAttribute('aria-label', side.closeButton.title);
-      side.pane.setAttribute('aria-label', `Model ${i + 1} of ${this.sides.length}`);
-      side.screen.setAttribute('aria-label', `Preview of ${name}. Arrow keys turn it, plus and minus zoom.`);
+      side.pane.setAttribute('aria-label', `File ${i + 1} of ${this.sides.length}`);
+      side.screen.setAttribute('aria-label', `Preview of ${name}. Arrow keys turn or move it, plus and minus zoom.`);
     });
     const next = this.sides[this.target].asset;
     const { held } = this;
@@ -586,44 +700,75 @@ export class Comparison {
   }
 
   private drawTools(): void {
-    const [{ view }] = this.sides;
-    const all = (change: (view: ModelView) => void) => this.sides.forEach((s) => change(s.view));
-    const tools: Node[] = [
-      choice('Shading', SHADING, view.shadingNow, (s) => all((v) => v.setShading(s)), SHADING_ICONS), divider(),
-      lightingMenu(), toolToggle('floor', 'Grid', showGrid.get(), (on) => all((v) => v.setGrid(on))),
-    ];
-    if (this.bones || this.sides.some((s) => s.ready && s.view.hasSkeleton)) {
-      tools.push(toolToggle('bones', 'Bones: draw the skeleton over the model', this.bones, (on) => {
-        this.bones = on;
-        all((v) => v.setBones(on));
-      }));
+    // By the files rather than what's on show, so the buttons don't come and go while one loads.
+    const has = (kind: keyof Previews) => this.sides.some((s) => s.asset && s.previews.for(s.asset) === s.previews[kind]);
+    const models = has('models');
+    const images = has('textures');
+    const tools: Node[] = [];
+    if (models) tools.push(...this.modelTools());
+    if (models && images) tools.push(divider());
+    if (images) tools.push(...this.imageTools());
+    if (models || images) tools.push(tool('frame', 'Fit all in view', () => this.fit(), 'F'));
+    tools.push(h('span', { class: 'gap' }));
+    if (has('sounds') || has('videos')) tools.push(this.volume);
+    if (models || images) {
+      tools.push(
+        setting('link', 'Link views', 'Turning or zooming one model or image does the same to the others', linked.get(), (on) => linked.set(on)),
+        setting('ruler', 'Same scale', 'Show all at the same scale, so a bigger model or image looks bigger', sameScale.get(), (on) => {
+          sameScale.set(on);
+          this.fit(true);
+          this.drawTable();
+        }));
     }
-    const add = labelled(tool('plus', 'Add model', () => this.add(), '⌃⌘T'), 'plus', 'Add model');
+    const add = labelled(tool('plus', 'Add file', () => this.add(), '⌃⌘T'), 'plus', 'Add file');
     add.disabled = !this.canAdd;
     if (add.disabled) add.title = this.full;
     tools.push(
-      toolToggle('spin', 'Spin: turn the models slowly', view.isSpinning, (on) => all((v) => v.setSpin(on))),
-      tool('frame', 'Fit all in view', () => this.fit(), 'F'),
-      h('span', { class: 'gap' }),
-      setting('link', 'Link views', 'Turning or zooming one model does the same to the others', linked.get(), (on) => linked.set(on)),
-      setting('ruler', 'Same scale', 'Show all at the same scale, so a bigger model looks bigger', sameScale.get(), (on) => {
-        sameScale.set(on);
-        this.fit(this.lead?.view.place);
-        this.drawTable();
-      }),
-      tool('swap', this.sides.length > 2 ? 'Swap with the model next to it' : 'Swap sides', () => this.swap(), 'X'),
+      tool('swap', this.sides.length > 2 ? 'Swap with the file next to it' : 'Swap sides', () => this.swap(), 'X'),
       add,
     );
     // Drawing the row again would lose the keyboard's place in it.
     const label = this.tools.contains(document.activeElement) ? document.activeElement!.getAttribute('aria-label') : null;
+    this.tools.classList.toggle('crowded', models && images);
     this.tools.replaceChildren(...tools);
     if (label) this.tools.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus();
+  }
+
+  /** What goes for every model. */
+  private modelTools(): Node[] {
+    const all = (change: (view: ModelView) => void) => this.sides.forEach((s) => change(s.previews.models));
+    const [{ previews: { models } }] = this.sides;
+    return [
+      choice('Shading', SHADING, models.shadingNow, (s) => all((v) => v.setShading(s)), SHADING_ICONS), divider(),
+      lightingMenu(), toolToggle('floor', 'Grid', showGrid.get(), (on) => all((v) => v.setGrid(on))),
+      ...(this.bones || this.sides.some((s) => s.model?.hasSkeleton) ? [toolToggle('bones', 'Bones: draw the skeleton over the model', this.bones, (on) => {
+        this.bones = on;
+        all((v) => v.setBones(on));
+      })] : []),
+      toolToggle('spin', 'Spin: turn the models slowly', models.isSpinning, (on) => all((v) => v.setSpin(on))),
+    ];
+  }
+
+  /** What goes for every image. */
+  private imageTools(): Node[] {
+    const all = (change: (view: TextureView) => void) => this.sides.forEach((s) => s.image && change(s.image));
+    return [
+      choice('Channel', CHANNELS, this.channel, (c) => {
+        this.channel = c;
+        all((v) => v.setChannel(c));
+      }),
+      tileToggle(this.tile, (on) => {
+        this.tile = on;
+        all((v) => v.setTile(on));
+      }),
+      actualButton(() => all((v) => v.actualSize())),
+    ];
   }
 
   /** The details of all, with the ones that differ standing out. */
   private drawTable(): void {
     const { sides } = this;
-    // Two models have their values on either side of the names. More of them need a column each, with the model's name on top.
+    // Two files have their values on either side of the names. More of them need a column each, with the file's name on top.
     const between = sides.length === 2;
     const line = (label: Node, cells: Node[]) => (between ? [cells[0], label, cells[1]] : [label, ...cells]);
     const rows = compareDetails(sides.map(details)).map(({ label, values, differs }) =>
@@ -631,16 +776,18 @@ export class Comparison {
     const names = sides.map((side) => h('th', { scope: 'col', title: side.asset?.name ?? '' }, side.asset?.name ?? ''));
     this.table.classList.toggle('between', between);
     this.table.replaceChildren(
-      h('caption', { class: 'unseen' }, 'Details of the models. The ones that differ are bold.'),
+      h('caption', { class: 'unseen' }, 'Details of the files. The ones that differ are bold.'),
       h('colgroup', {}, ...line(h('col', { class: 'labels' }), sides.map(() => h('col')))),
-      // Two models already have their names right above, so only a screen reader needs them again.
+      // Two files already have their names right above, so only a screen reader needs them again.
       h('thead', { class: between ? 'unseen' : '' }, h('tr', {}, ...line(h('td'), names))),
       h('tbody', {}, ...rows));
     const ready = sides.filter((s) => s.ready);
     const vague = ready.filter((s) => s.shown!.size?.known === false).map((s) => `“${s.asset!.name}”`);
-    this.note.textContent = sameScale.get() && ready.length > 1 && vague.length
-      ? `${new Intl.ListFormat('en').format(vague)} ${vague.length > 1 ? 'don’t say what unit they’re in' : 'doesn’t say what unit it’s in'}, so the scale assumes metres.`
-      : '';
+    const notes = ready.filter((s) => s.shown!.note).map((s) => `“${s.asset!.name}”: ${s.shown!.note}`);
+    if (sameScale.get() && ready.filter((s) => s.model).length > 1 && vague.length) {
+      notes.push(`${new Intl.ListFormat('en').format(vague)} ${vague.length > 1 ? 'don’t say what unit they’re in' : 'doesn’t say what unit it’s in'}, so the scale assumes metres.`);
+    }
+    this.note.textContent = notes.join('\n');
     this.warning.textContent = ready.filter((s) => s.shown!.warning).map((s) => `“${s.asset!.name}”: ${s.shown!.warning}`).join('\n');
   }
 }
@@ -667,4 +814,5 @@ function labelled(button: HTMLButtonElement, name: IconName, label: string): HTM
   return button;
 }
 
+const sameSpot = (a: Spot, b: Spot) => Math.abs(a.zoom / b.zoom - 1) + Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 1e-9;
 const same = (a: Place, b: Place) => a.offset.distanceToSquared(b.offset) < 1e-12 && a.pan.distanceToSquared(b.pan) < 1e-12;
