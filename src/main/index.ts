@@ -249,6 +249,7 @@ function openWindow(): void {
     updateMenu(NOTHING_SHOWN);
     thumbs.want([]);
     thumbs.want([], 'panel');
+    converter.keep([]);
   });
   window.loadURL(page('index.html'));
 }
@@ -282,6 +283,7 @@ function handle(): void {
   on('query', (q: Query) => library.query(q));
   on('assets', (ids: number[]) => library.assets(ids));
   on('want-thumbs', (ids: number[], from: 'panel' | 'grid') => thumbs.want(ids, from === 'panel' ? 'panel' : 'grid'));
+  on('keep-videos', (ids: number[]) => converter.keep(ids.map((id) => pathOf(id) ?? '')));
   on('nearby-textures', (id: number, text: string) => library.nearbyTextures(id, String(text), 60));
   on('set-look', (id: number, look: Look) => library.setLook(id, look));
   on('turn-folder', (id: number) => library.turnFolder(id));

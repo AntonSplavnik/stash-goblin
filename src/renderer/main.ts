@@ -81,7 +81,16 @@ viewer.onShow = () => {
   drawViewerWidth();
   grid.mark(viewer.selected?.id ?? 0, viewer.held.map((a) => a.id));
   tellMenu();
+  keepVideos();
 };
+/** A video that had to be converted plays from a copy, which is only kept while it's on show. */
+let videos = '';
+function keepVideos(): void {
+  const ids = viewer.assets.filter((a) => a.kind === 'video').map((a) => a.id);
+  if (ids.join() === videos) return;
+  videos = ids.join();
+  void window.stash.keepVideos(ids);
+}
 
 // ---- toolbar
 

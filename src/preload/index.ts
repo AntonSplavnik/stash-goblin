@@ -19,6 +19,8 @@ const api = {
   query: (q: Query): Promise<QueryResult> => ipcRenderer.invoke('query', q),
   assets: (ids: number[]): Promise<Asset[]> => ipcRenderer.invoke('assets', ids),
   wantThumbs: (ids: number[], from: 'panel' | 'grid' = 'grid'): Promise<void> => ipcRenderer.invoke('want-thumbs', ids, from),
+  /** The videos on show. Converted copies of others aren't needed any more. */
+  keepVideos: (ids: number[]): Promise<void> => ipcRenderer.invoke('keep-videos', ids),
   nearbyTextures: (id: number, text: string): Promise<Asset[]> => ipcRenderer.invoke('nearby-textures', id, text),
   setLook: (id: number, look: Look): Promise<void> => ipcRenderer.invoke('set-look', id, look),
   turnFolder: (id: number): Promise<SpreadResult> => ipcRenderer.invoke('turn-folder', id),

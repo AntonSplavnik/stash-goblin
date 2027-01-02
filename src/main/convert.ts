@@ -12,13 +12,22 @@ const SAMPLE = ['--duration', '2'];
 /** For each preset. A thumbnail may take 30 seconds in all. */
 const SAMPLE_TIMEOUT_MS = 12_000;
 
+interface Copy {
+  /** The file it was made from, as it was then. */
+  version: string;
+  folder: string;
+  stop: () => void;
+  done: Promise<string>;
+}
+
 /**
- * Makes temporary copies of videos that the pages can't play. The copies are in the app's own folder. Only the one
- * for the video on show is kept, since they can be big and are quick to make again.
+ * Makes temporary copies of videos that the pages can't play. The copies are in the app's own folder. Only the ones
+ * for the videos on show are kept, since they can be big and are quick to make again.
  */
 export class Converter {
   private dir: string;
-  private last: { version: string; folder: string; stop: () => void; done: Promise<string> } | null = null;
+  /** By the path of the video. */
+  private copies = new Map<string, Copy>();
   private count = 0;
 
   constructor(dir: string) {
@@ -31,11 +40,17 @@ export class Converter {
   async whole(source: string): Promise<string> {
     const { size, mtimeMs } = await stat(source);
     const version = [source, size, mtimeMs].join('|');
-    if (this.last?.version !== version) {
-      this.drop();
-      this.last = { version, ...this.run(source) };
+    let copy = this.copies.get(source);
+    if (copy?.version !== version) {
+      this.drop(source);
+      this.copies.set(source, (copy = { version, ...this.run(source) }));
     }
-    return this.last!.done;
+    return copy!.done;
+  }
+
+  /** Keeps the copies of these videos, which are on show. The others are deleted, and stopped if they weren't done yet. */
+  keep(sources: string[]): void {
+    for (const source of this.copies.keys()) if (!sources.includes(source)) this.drop(source);
   }
 
   /** Converts only the start of a video, for its thumbnail. */
@@ -49,17 +64,18 @@ export class Converter {
   }
 
   close(): void {
-    this.last?.stop();
-    this.last = null;
+    for (const { stop } of this.copies.values()) stop();
+    this.copies.clear();
     rmSync(this.dir, { recursive: true, force: true });
   }
 
-  /** Stops the last conversion if it's still running, and deletes its copy. */
-  private drop(): void {
-    const { last } = this;
-    if (!last) return;
-    last.stop();
-    void last.done.catch(() => {}).then(() => rm(last.folder, { recursive: true, force: true }));
+  /** Stops a conversion if it's still running, and deletes the copy. */
+  private drop(source: string): void {
+    const copy = this.copies.get(source);
+    if (!copy) return;
+    this.copies.delete(source);
+    copy.stop();
+    void copy.done.catch(() => {}).then(() => rm(copy.folder, { recursive: true, force: true }));
   }
 
   private run(source: string, options: string[] = [], timeout = 0) {
