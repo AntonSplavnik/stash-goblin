@@ -69,6 +69,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | X, Esc | While comparing: swap the highlighted file with the one before it, go back to one preview |
 | Cmd+O, or double-click | Open the file in its default app |
 | Shift+Cmd+R | Show the file in Finder |
+| Cmd+R | Show the other files in its folder |
 | Option+Cmd+C | Copy the file's path |
 | Shift+Cmd+O | Add folders |
 | ? | Show all shortcuts |
@@ -79,6 +80,9 @@ sound or step a video by a frame (up and down skip further), and plus and minus 
 The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
 list, clicking Name, Folder or Size sorts by it too, and clicking it again reverses the order. The slider sets the
 thumbnail size. The row under them narrows the files to some formats, and says how many match.
+
+Found one file of a pack and want the rest? Click its path at the top of the preview, or right-click it and choose Show in Enclosing
+Folder. Everything in that folder is listed, with the file in view.
 
 Back and Forward, left of the search box, go through the searches, types and folders you've been at. Each comes back scrolled to
 where it was. Changing the formats isn't a step.

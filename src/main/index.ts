@@ -96,7 +96,7 @@ function updateMenu(state: MenuState): void {
     const item = menu?.getMenuItemById(id);
     if (item) item.enabled = on;
   };
-  for (const id of ['open', 'reveal', 'copy-path'] as const) enable(id, !!window && state.file);
+  for (const id of ['open', 'reveal', 'show-folder', 'copy-path'] as const) enable(id, !!window && state.file);
   for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
   enable('back', !!window && state.back);
   enable('forward', !!window && state.forward);
@@ -136,6 +136,7 @@ function buildMenu(): void {
         { type: 'separator' },
         command('open', 'Open in Default App', 'Cmd+O'),
         command('reveal', 'Show in Finder', 'Shift+Cmd+R'),
+        command('show-folder', 'Show in Enclosing Folder', 'Cmd+R'),
         { type: 'separator' },
         { role: 'close' },
       ],
@@ -183,7 +184,7 @@ function buildMenu(): void {
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[]),
+        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload', accelerator: 'Alt+Cmd+R' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[]),
       ],
     },
     { role: 'windowMenu' },

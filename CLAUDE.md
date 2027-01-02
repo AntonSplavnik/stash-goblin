@@ -204,6 +204,7 @@ Every change to the query goes through `update()` (one change, from a control), 
 `step()` (Back and Forward), never straight to `query`. Formats and sorting aren't steps, and typing in the search box is one until it
 loses the focus. `goal` is the place that's on its way into the list, so a background refresh keeps the scroll position but
 doesn't lose one that was asked for. `Sidebar.show()` marks a type and folder without reporting them.
+`showFolder()` visits the folder of a file (`sought`), which is then brought into view, and selected unless a comparison is open.
 
 ### Light and dark
 

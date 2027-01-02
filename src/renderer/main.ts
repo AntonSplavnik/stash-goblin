@@ -1,5 +1,5 @@
-import { type Category, type Command, type Lighting, LIGHTINGS, type MenuEntry, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
-import { choice, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
+import { type Asset, type Category, type Command, type Lighting, LIGHTINGS, type MenuEntry, type Query, type QueryResult, type Root, type Sort } from '../shared/types.ts';
+import { choice, folderOf, h, icon, inside, number, plural, remembered, setTheme, tidyPath, tool } from './ui/dom.ts';
 import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
@@ -68,14 +68,17 @@ grid.onMenu = async (asset) => {
   else if (!shown && viewer.canAdd) {
     own.push({ id: 'add', label: viewer.isComparing ? 'Add to Comparison' : `Compare with “${viewer.asset!.name}”` });
   }
+  if (!isAt(placeOf(asset))) own.push({ id: 'folder', label: 'Show in Enclosing Folder' });
   const chosen = await window.stash.menu(asset.id, [own]);
-  if (chosen === 'close') viewer.closeFile(asset.id);
+  if (chosen === 'folder') showFolder(asset);
+  else if (chosen === 'close') viewer.closeFile(asset.id);
   else if (chosen === 'add') {
     viewer.addFile();
     void viewer.show(asset);
   }
 };
 grid.onOpen = (id) => void window.stash.open(id);
+viewer.onFolder = showFolder;
 viewer.onShow = () => {
   drawViewerWidth();
   grid.mark(viewer.selected?.id ?? 0, viewer.held.map((a) => a.id));
@@ -199,6 +202,7 @@ sidebar.onFolder = (folder) => {
 
 function update(change: Partial<Query>, instead = false): void {
   leave();
+  sought = null;
   Object.assign(query, change);
   const { text, category, folder, exts } = query;
   trail.visit({ text, category, folder, exts, top: 0 }, instead);
@@ -215,6 +219,8 @@ interface Place extends Pick<Query, 'text' | 'category' | 'folder' | 'exts'> {
 const trail = new Trail<Place>({ ...query, top: 0 }, (a, b) => a.text === b.text && a.category === b.category && a.folder === b.folder);
 /** The place that's on its way into the list. Null once it's there. */
 let goal: Place | null = trail.now;
+/** The file to bring into view there, if any. */
+let sought: Asset | null = null;
 
 /** Remembers how far the list is scrolled, for coming back to it. */
 function leave(): void {
@@ -237,6 +243,7 @@ function arrive(): void {
 
 function step(by: -1 | 1): void {
   if (!trail.can(by)) return;
+  sought = null;
   leave();
   trail.go(by);
   arrive();
@@ -247,6 +254,17 @@ function visit(place: Omit<Place, 'top'>): void {
   leave();
   trail.visit({ ...place, top: 0 });
   arrive();
+}
+
+/** Everything in the folder that a file is in: a pack's textures and sounds belong to its models. */
+const placeOf = (asset: Asset) => ({ text: '', category: 'all' as const, folder: folderOf(asset.path), exts: [] });
+const isAt = (place: Omit<Place, 'top'>) =>
+  query.text === place.text && query.category === place.category && query.folder === place.folder && !query.exts.length;
+
+/** Goes from a file to the ones next to it. Back returns to where it was found. */
+function showFolder(asset: Asset): void {
+  sought = asset;
+  visit(placeOf(asset));
 }
 
 function drawSteps(): void {
@@ -279,6 +297,11 @@ async function refresh(): Promise<void> {
   drawBlank(roots, result);
   grid.show(result.ids, goal?.top);
   goal = null;
+  if (sought) {
+    // In a comparison, selecting it would take the place of another file, so there it's only brought into view.
+    grid.find(sought.id, !viewer.isComparing && viewer.asset?.id !== sought.id);
+    sought = null;
+  }
 }
 
 /** One button per format, as a scope bar: none pressed means every format. A pressed one always shows, even with no files. */
@@ -466,6 +489,7 @@ const COMMANDS: Record<Command, () => void> = {
   fit: () => viewer.key('f'),
   open: () => void viewer.act('open'),
   reveal: () => void viewer.act('reveal'),
+  'show-folder': () => viewer.asset && showFolder(viewer.asset),
   'copy-path': () => void viewer.act('copy-path'),
   compare: () => viewer.toggleCompare(),
   'swap-sides': () => viewer.swapSides(),

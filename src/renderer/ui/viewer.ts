@@ -3,7 +3,7 @@ import { lightingNow, nextLighting, setLighting } from '../view/lighting.ts';
 import { Previews } from '../view/previews.ts';
 import type { Shown, View } from '../view/view.ts';
 import { Comparison } from './compare.ts';
-import { fileSize, h, tool } from './dom.ts';
+import { fileSize, folderOf, h, tool } from './dom.ts';
 import { explainFailure } from './problem.ts';
 import { onRightClick, steer } from './steer.ts';
 import { welcomeTips } from './tips.ts';
@@ -17,8 +17,11 @@ const SPINNER_MS = 250;
 export class Viewer {
   /** Another file is on show, or none, or the preview has finished loading. */
   onShow: () => void = () => {};
+  /** The folder that the file on show is in was asked for. */
+  onFolder: (asset: Asset) => void = () => {};
   private name = h('h1');
-  private path = h('p', { class: 'path' });
+  /** Where the file is, which is also the way to the files next to it. */
+  private path = h('button', { class: 'path' });
   private screen = h('div', {
     class: 'screen', role: 'application', tabIndex: 0,
     aria: { label: 'Preview. Arrow keys turn or move it, plus and minus zoom.' },
@@ -49,6 +52,7 @@ export class Viewer {
   constructor(parent: HTMLElement) {
     this.parent = parent;
     this.screen.append(this.message);
+    this.path.onclick = () => this.shown && this.onFolder(this.shown);
     this.screen.onkeydown = (e) => void steer(this.view, e);
     onRightClick(this.screen, () => void this.menu());
     this.single = [
@@ -58,6 +62,7 @@ export class Viewer {
     parent.append(...this.single);
     this.comparison = new Comparison(this.previews);
     this.comparison.onChange = () => this.onShow();
+    this.comparison.onFolder = (asset) => this.onFolder(asset);
     this.comparison.onDone = () => this.toggleCompare();
     new ResizeObserver(() => this.resize()).observe(this.screen);
     const loop = (now: number) => {
@@ -234,10 +239,12 @@ export class Viewer {
     const chosen = await window.stash.menu(shown.id, [[
       ...(this.canFit ? [{ id: 'fit', label: 'Fit in View' }] : []),
       ...(this.canCompare ? [{ id: 'compare', label: 'Compare with Another File' }] : []),
+      { id: 'folder', label: 'Show in Enclosing Folder' },
     ]]);
     if (this.shown !== shown || this.comparison.isOpen) return;
     if (chosen === 'fit') this.view?.frame?.();
     else if (chosen === 'compare') this.toggleCompare();
+    else if (chosen === 'folder') this.onFolder(shown);
   }
 
   /** Takes files off that can't be reached any more, so they aren't left there looking usable. */
@@ -267,8 +274,9 @@ export class Viewer {
     this.name.textContent = asset?.name ?? '';
     this.name.title = asset?.name ?? '';
     // The marks stop the browser from moving the leading slash when it shortens the start of the path.
-    this.path.textContent = asset ? `\u200e${asset.path.slice(0, -asset.name.length - 1)}\u200e` : '';
-    this.path.title = asset?.path ?? '';
+    this.path.textContent = asset ? `\u200e${folderOf(asset.path)}\u200e` : '';
+    this.path.title = asset ? `${asset.path}\nShow the other files in this folder (⌘R)` : '';
+    this.path.setAttribute('aria-label', asset ? `In ${folderOf(asset.path)}. Show the other files in this folder` : '');
   }
 
   /** Returns true if the key did something. */

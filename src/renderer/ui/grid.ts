@@ -103,6 +103,17 @@ export class Grid {
     this.draw();
   }
 
+  /** Brings a file into view, in the middle if it isn't already, and selects it if that's asked. */
+  find(id: number, select: boolean): void {
+    const index = this.ids.indexOf(id);
+    if (index < 0) return;
+    const view = this.element;
+    const top = Math.floor(index / this.columns) * this.rowHeight;
+    if (top < view.scrollTop || top + this.rowHeight > view.scrollTop + view.clientHeight) view.scrollTop = top - (view.clientHeight - this.rowHeight) / 2;
+    if (select) this.select(index);
+    else this.draw();
+  }
+
   select(index: number): void {
     if (index < 0 || index >= this.ids.length) return;
     this.selected = index;

@@ -178,6 +178,9 @@ export const number = (n: number) => n.toLocaleString('en-US');
 /** Whether a path is a folder or lies inside it. */
 export const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
+/** The folder a file is in. */
+export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+
 /** A path for reading, with the home folder written as ~. */
 export const tidyPath = (path: string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
 

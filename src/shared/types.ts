@@ -32,7 +32,7 @@ export const LIGHTINGS = ['Studio', 'Daylight', 'Overcast', 'Sunset', 'Dark room
 export type Lighting = (typeof LIGHTINGS)[number];
 
 /** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
-export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'add-file' | 'close-file' | 'even-widths' | 'sidebar' | 'back' | 'forward' | 'help' | `light:${Lighting}`;
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'show-folder' | 'copy-path' | 'compare' | 'swap-sides' | 'add-file' | 'close-file' | 'even-widths' | 'sidebar' | 'back' | 'forward' | 'help' | `light:${Lighting}`;
 /** What the page is showing, so the menu bar can tick and dim its commands. */
 export interface MenuState {
   list: boolean;

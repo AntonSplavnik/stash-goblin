@@ -187,6 +187,8 @@ export class Comparison {
   /** Another file is on show, or the next one goes to another side. */
   onChange: () => void = () => {};
   onDone: () => void = () => {};
+  /** The folder that one of the files is in was asked for. */
+  onFolder: (asset: Asset) => void = () => {};
   /** The one with the single preview's own previews. */
   private primary: Side;
   /** In the order they're on show. */
@@ -648,12 +650,16 @@ export class Comparison {
         ...(this.isUneven ? [{ id: 'even', label: 'Make Widths Equal' }] : []),
       ],
       [
+        ...(side.asset ? [{ id: 'folder', label: 'Show in Enclosing Folder' }] : []),
+      ],
+      [
         { id: 'close', label: 'Close' },
         ...(side.asset ? [{ id: 'others', label: two ? 'Close the Other' : 'Close Others' }] : []),
       ],
     ]);
     if (!this.opened || !this.sides.includes(side)) return;
     if (chosen === 'close') this.closeSide(side);
+    else if (chosen === 'folder' && side.asset) this.onFolder(side.asset);
     else if (chosen === 'add') this.add();
     else if (chosen === 'even') this.makeEven();
     else if (chosen === 'target') side.caption.click();
