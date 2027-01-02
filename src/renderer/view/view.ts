@@ -31,6 +31,9 @@ export interface View {
   /** Resets pan and zoom. */
   frame?(): void;
   togglePlay?(): void;
+  /** Whether the file on show has anything to play. */
+  readonly canPlay?: boolean;
+  readonly isPlaying?: boolean;
   /** Moves a video by whole frames. */
   step?(frames: number): void;
   /** Arrow keys: turn a model, move an image, skip through a sound, step through a video. Each step is -1, 0 or 1. */

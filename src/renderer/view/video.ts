@@ -1,10 +1,14 @@
 import { assetUrl } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { h, tool } from '../ui/dom.ts';
+import { h, remembered, tool } from '../ui/dom.ts';
 import { Frames, Scroll } from './frames.ts';
 import { Playback } from './media.ts';
 import { clock } from './sound.ts';
 import type { Shown, View } from './view.ts';
+
+const autoplay = remembered('video-autoplay', true);
+// Effects and clips are mostly made to loop.
+const loop = remembered('video-loop', true);
 
 /** Plays a video. One the browser can't play, such as ProRes, plays from a copy that macOS converts. */
 export class VideoView implements View {
@@ -13,11 +17,10 @@ export class VideoView implements View {
   /** The video on its way has to be converted first, which can take a while. */
   onConvert: () => void = () => {};
   private frames = new Frames(this.surface);
-  private playback = new Playback(this.surface, {
+  readonly playback = new Playback(this.surface, {
     what: 'video',
-    prefix: 'video-',
-    // Effects and clips are mostly made to loop.
-    loops: true,
+    autoplay,
+    loop,
     still: true,
     buttons: this.frameButtons(),
   });
@@ -81,6 +84,22 @@ export class VideoView implements View {
     // A click doesn't move the keyboard to them, as in other Mac apps, so Space still plays the video after it.
     for (const button of buttons) button.onmousedown = (e) => e.preventDefault();
     return buttons;
+  }
+
+  readonly canPlay = true;
+
+  get isPlaying(): boolean {
+    return this.playback.isPlaying;
+  }
+
+  /** Plays without its sound, since another video next to it is the one that's heard. */
+  set muted(on: boolean) {
+    this.surface.muted = on;
+  }
+
+  /** In a comparison others may be heard instead. By itself it always is. */
+  handOver(): void {
+    this.muted = false;
   }
 
   togglePlay(): void {

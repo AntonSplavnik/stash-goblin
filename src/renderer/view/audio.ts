@@ -1,6 +1,6 @@
 import { assetUrl } from '../../shared/formats.ts';
 import type { Asset } from '../../shared/types.ts';
-import { h, onTheme, themeColor } from '../ui/dom.ts';
+import { h, onTheme, remembered, themeColor } from '../ui/dom.ts';
 import { Playback } from './media.ts';
 import { clock, drawWaveform, readWaveform, type Waveform } from './sound.ts';
 import type { Shown, View } from './view.ts';
@@ -8,13 +8,15 @@ import type { Shown, View } from './view.ts';
 const BARS = 160;
 /** Decoding a whole long track just to draw it would take too much memory. */
 const MAX_DECODE = 150e6;
+const autoplay = remembered('autoplay', true);
+const loop = remembered('loop', false);
 
 /** Plays a sound and shows its waveform. Click or drag on the waveform to seek. */
 export class SoundView implements View {
   readonly tools = h('div', { class: 'tools' });
   readonly surface = h('canvas', { class: 'waveform' });
   private audio = new Audio();
-  private playback = new Playback(this.audio, { what: 'sound' });
+  readonly playback = new Playback(this.audio, { what: 'sound', autoplay, loop });
   readonly options = this.playback.options;
   readonly transport = this.playback.transport;
   private wave: Waveform | null = null;
@@ -68,6 +70,12 @@ export class SoundView implements View {
 
   nudge(x: number): void {
     this.playback.skip(x);
+  }
+
+  readonly canPlay = true;
+
+  get isPlaying(): boolean {
+    return this.playback.isPlaying;
   }
 
   togglePlay(): void {

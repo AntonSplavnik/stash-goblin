@@ -7,6 +7,15 @@ import type { Shown, View } from './view.ts';
 
 const MARGIN = 48;
 
+export type Channel = (typeof CHANNELS)[number];
+
+/** Where an image is looked at from, as shares of its size and of the zoom at which it fits, so it means the same for any image. */
+export interface Spot {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
 /** Pan and zoom an image, look at one channel at a time, or see how it tiles. */
 export class TextureView implements View {
   readonly tools = h('div', { class: 'tools', role: 'toolbar', aria: { label: 'View' } });
@@ -17,6 +26,12 @@ export class TextureView implements View {
   private zoomLabel = h('span', { class: 'zoom', title: 'Zoom' });
   private fitted = true;
   private dirty = true;
+  private channel: Channel = 'RGBA';
+  private tile = false;
+  /** How many stops an HDR image is brightened. */
+  private exposure = 0;
+  /** In a comparison: the most it's zoomed in to fit, which at one scale is where all images fit. Null in the single preview. */
+  most: number | null = null;
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -47,7 +62,9 @@ export class TextureView implements View {
     this.clear();
     this.image = image;
     this.plane.show(image);
-    this.plane.set({ channel: 0, tile: false });
+    this.exposure = 0;
+    this.setChannel(image.hdr ? 'RGB' : 'RGBA');
+    this.setTile(false);
     this.buildTools(image);
     this.frame();
     if (asset.ext === 'blend') return { details: [], note: 'This is the small picture Blender saved inside the file.' };
@@ -65,11 +82,70 @@ export class TextureView implements View {
 
   frame(): void {
     if (!this.image) return;
-    const fit = this.plane.fitZoom(this.renderer, MARGIN * devicePixelRatio);
-    this.plane.zoom = fit > 1 ? Math.max(1, Math.floor(fit)) : fit;
+    this.plane.zoom = this.usual;
     this.plane.center.set(this.image.width / 2, this.image.height / 2);
     this.fitted = true;
     this.changed();
+  }
+
+  /** The zoom at which the whole image fits. */
+  get fits(): number {
+    return this.plane.fitZoom(this.renderer, MARGIN * devicePixelRatio);
+  }
+
+  /**
+   * The zoom it starts at. Small images are only enlarged by whole numbers, so their pixels stay even. Not in a comparison,
+   * where the same picture in two resolutions should line up.
+   */
+  private get usual(): number {
+    if (this.most !== null) return Math.min(this.fits, this.most);
+    const fit = this.fits;
+    return fit > 1 ? Math.floor(fit) : fit;
+  }
+
+  get spot(): Spot {
+    const { width, height } = this.image ?? { width: 1, height: 1 };
+    return { zoom: this.plane.zoom / this.usual, x: this.plane.center.x / width, y: this.plane.center.y / height };
+  }
+
+  set spot({ zoom, x, y }: Spot) {
+    if (!this.image) return;
+    this.plane.zoom = this.usual * zoom;
+    this.plane.center.set(this.image.width * x, this.image.height * y);
+    this.fitted = zoom === 1 && x === 0.5 && y === 0.5;
+    this.changed();
+  }
+
+  get channelNow(): Channel {
+    return this.channel;
+  }
+
+  setChannel(channel: Channel): void {
+    this.channel = channel;
+    this.plane.set({ channel: CHANNELS.indexOf(channel) });
+    this.dirty = true;
+  }
+
+  get isTiled(): boolean {
+    return this.tile;
+  }
+
+  setTile(tile: boolean): void {
+    this.tile = tile;
+    this.plane.set({ tile });
+    this.dirty = true;
+  }
+
+  /** One image pixel per screen pixel. */
+  actualSize(): void {
+    this.zoomAt(this.middle(), 1 / this.plane.zoom);
+  }
+
+  /** A comparison takes this view over, or gives it back. */
+  handOver(): void {
+    this.most = null;
+    // Its own buttons may be out of date, since a comparison has others.
+    if (this.image) this.buildTools(this.image);
   }
 
   nudge(x: number, y: number): void {
@@ -95,26 +171,20 @@ export class TextureView implements View {
   }
 
   private buildTools(image: LoadedImage): void {
-    const actual = h('button', { class: 'tool', title: 'Actual size: one image pixel per screen pixel' }, '1:1');
-    actual.onclick = () => this.zoomAt(this.middle(), 1 / this.plane.zoom);
+    const channels = image.hdr ? CHANNELS.slice(1) : CHANNELS;
     this.tools.replaceChildren(
-      choice('Channel', image.hdr ? CHANNELS.slice(1) : CHANNELS, image.hdr ? 'RGB' : 'RGBA', (c) => {
-        this.plane.set({ channel: CHANNELS.indexOf(c) });
-        this.dirty = true;
-      }),
+      choice('Channel', channels, channels.includes(this.channel) ? this.channel : channels[0], (c) => this.setChannel(c)),
       divider(),
-      toolToggle('tile', 'Tile: repeat the image to check its seams', false, (tile) => {
-        this.plane.set({ tile });
-        this.dirty = true;
-      }),
+      tileToggle(this.tile, (tile) => this.setTile(tile)),
       divider(),
       this.zoomLabel,
-      actual,
+      actualButton(() => this.actualSize()),
       tool('frame', 'Fit in view', () => this.frame(), 'F'),
     );
-    const exposure = h('input', { type: 'range', min: '-6', max: '6', step: '0.1', value: '0', aria: { label: 'Exposure' } });
+    const exposure = h('input', { type: 'range', min: '-6', max: '6', step: '0.1', value: String(this.exposure), aria: { label: 'Exposure' } });
     exposure.oninput = () => {
-      this.plane.set({ exposure: 2 ** Number(exposure.value) });
+      this.exposure = Number(exposure.value);
+      this.plane.set({ exposure: 2 ** this.exposure });
       this.dirty = true;
     };
     this.options.replaceChildren(...(image.hdr ? [option('Exposure', exposure)] : []));
@@ -144,6 +214,14 @@ export class TextureView implements View {
   private middle(): Vector2 {
     return new Vector2();
   }
+}
+
+/** These two are in the toolbar of a comparison too. */
+export const tileToggle = (on: boolean, change: (on: boolean) => void) => toolToggle('tile', 'Tile: repeat the image to check its seams', on, change);
+export function actualButton(run: () => void): HTMLButtonElement {
+  const button = h('button', { class: 'tool', title: 'Actual size: one image pixel per screen pixel' }, '1:1');
+  button.onclick = run;
+  return button;
 }
 
 function release(image: LoadedImage): void {

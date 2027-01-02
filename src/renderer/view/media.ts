@@ -2,69 +2,89 @@ import { h, onOff, option, remembered, toolToggle } from '../ui/dom.ts';
 import { Transport } from '../ui/transport.ts';
 
 const volume = remembered('volume', 0.8);
+/** Everything that plays, and every slider for how loud. There's one volume for all. */
+const players: HTMLMediaElement[] = [];
+const sliders: HTMLInputElement[] = [];
+
+/** A slider for the volume of every sound and video. */
+export function volumeSlider(): HTMLInputElement {
+  const slider = h('input', { type: 'range', min: '0', max: '1', step: '0.01', value: String(volume.get()), aria: { label: 'Volume' } });
+  slider.oninput = () => {
+    volume.set(Number(slider.value));
+    for (const player of players) player.volume = volume.get();
+    for (const other of sliders) other.value = slider.value;
+  };
+  sliders.push(slider);
+  return slider;
+}
+
+interface Setting {
+  get(): boolean;
+  set(on: boolean): void;
+}
 
 interface Settings {
   /** What it plays, for the names of settings. */
   what: string;
-  /** Goes before the names of the remembered settings. */
-  prefix?: string;
-  /** Whether it loops until that's changed. */
-  loops?: boolean;
+  /** Whether it plays as soon as it's opened. */
+  autoplay: Setting;
+  loop: Setting;
   /** Moving the timeline pauses, so it stays where it was put until Play is pressed. */
   still?: boolean;
   /** More buttons next to the timeline. */
   buttons?: Node[];
 }
 
-/** Playing, seeking and volume, for sounds and videos. They share one volume, and each remember the rest themselves. */
+/** Playing, seeking and volume, for sounds and videos. */
 export class Playback {
   readonly transport: HTMLElement;
   readonly options = h('div', { class: 'options' });
   /** The position changed, by seeking or because the end was reached. */
   onMove: () => void = () => {};
+  /** It started or stopped playing. */
+  onState: () => void = () => {};
   /** The length, if something knows it better than the player does. */
   length = 0;
   private media: HTMLMediaElement;
   private player: Transport;
   private still: boolean;
-  private level = h('input', { type: 'range', min: '0', max: '1', step: '0.01', aria: { label: 'Volume' } });
-  private autoplay: { get(): boolean; set(on: boolean): void };
-  private loop: { get(): boolean; set(on: boolean): void };
+  private autoplay: Setting;
+  private loop: Setting;
 
-  constructor(media: HTMLMediaElement, { what, prefix = '', loops = false, still = false, buttons = [] }: Settings) {
+  constructor(media: HTMLMediaElement, { what, autoplay, loop, still = false, buttons = [] }: Settings) {
     this.media = media;
     this.still = still;
-    this.autoplay = remembered(`${prefix}autoplay`, true);
-    const loop = (this.loop = remembered(`${prefix}loop`, loops));
+    this.autoplay = autoplay;
+    this.loop = loop;
+    media.volume = volume.get();
+    players.push(media);
     this.player = new Transport(...buttons, toolToggle('loop', 'Loop', loop.get(), (on) => {
       loop.set(on);
       media.loop = on && !media.paused;
     }));
-    const { player, level, autoplay } = this;
+    const { player } = this;
     this.transport = player.element;
     media.preload = 'auto';
-    media.onplay = () => player.setPlaying(true);
-    media.onpause = () => player.setPlaying(false);
+    const tell = () => {
+      player.setPlaying(this.isPlaying);
+      this.onState();
+    };
+    media.onplay = tell;
+    media.onpause = tell;
     media.onended = () => {
-      player.setPlaying(false);
+      tell();
       this.onMove();
     };
     player.onPlay = (on) => (on ? this.play() : this.pause());
     player.onSeek = (time) => this.seek(time);
-    level.oninput = () => {
-      media.volume = Number(level.value);
-      volume.set(media.volume);
-    };
     this.options.append(
-      option('Volume', level),
+      option('Volume', volumeSlider()),
       option('Play on select', onOff('Play on select', `Play each ${what} as soon as you select it`, autoplay.get(), (on) => autoplay.set(on))),
     );
   }
 
   /** Call when a file has been opened. Plays it, if that's wanted. */
   start(): void {
-    this.media.volume = volume.get();
-    this.level.value = String(volume.get());
     if (this.autoplay.get()) this.play();
   }
 
@@ -74,6 +94,13 @@ export class Playback {
     this.media.removeAttribute('src');
     this.media.load();
     this.length = 0;
+    // Letting go also drops the news that it paused.
+    this.player.setPlaying(false);
+    this.onState();
+  }
+
+  get isPlaying(): boolean {
+    return !this.media.paused && !this.media.ended;
   }
 
   get duration(): number {
