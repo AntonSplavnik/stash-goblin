@@ -48,8 +48,12 @@ export class Sidebar {
   }
 
   setCategory(category: Category): void {
-    for (const [name, { button }] of this.categories) button.setAttribute('aria-pressed', String(name === category));
+    this.markCategory(category);
     this.onCategory(category);
+  }
+
+  private markCategory(category: Category): void {
+    for (const [name, { button }] of this.categories) button.setAttribute('aria-pressed', String(name === category));
   }
 
   setCounts(counts: QueryResult['counts']): void {
@@ -57,11 +61,33 @@ export class Sidebar {
   }
 
   setFolder(path: string): void {
+    this.markFolder(path);
+    this.onFolder(path);
+  }
+
+  private markFolder(path: string): void {
     this.folder = path;
     for (const row of this.tree.querySelectorAll<HTMLElement>('.row')) {
       row.setAttribute('aria-selected', String(row.dataset.path === path));
     }
-    this.onFolder(path);
+  }
+
+  /** Shows what's chosen without reporting it, with the folder in sight in the tree. */
+  async show(category: Category, folder: string): Promise<void> {
+    this.markCategory(category);
+    this.markFolder(folder);
+    const roots = await window.stash.roots();
+    const root = roots.find((r) => inside(folder, r.path));
+    const before = this.open.size;
+    for (let above = folder; root && above !== root.path; ) {
+      above = above.slice(0, above.lastIndexOf('/'));
+      this.open.add(above);
+    }
+    if (this.open.size > before) {
+      openFolders.set([...this.open]);
+      await this.refresh(roots);
+    }
+    if (this.folder === folder) this.tree.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Takes a folder out of the library, with Undo. */

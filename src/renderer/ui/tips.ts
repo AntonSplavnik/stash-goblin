@@ -9,6 +9,8 @@ const KEYS: [keys: string[], does: string][] = [
   [['⌘', 'F'], 'Search'],
   [['⌘', '1'], 'Show as a grid'],
   [['⌘', '2'], 'Show as a list'],
+  [['⌘', '['], 'Go back to where you were'],
+  [['⌘', ']'], 'Go forward again'],
   [['⌃', '⌘', 'S'], 'Hide or show the sidebar'],
   [['⇧', '⌘', 'C'], 'Compare the file with another'],
   [['?'], 'Show all shortcuts'],

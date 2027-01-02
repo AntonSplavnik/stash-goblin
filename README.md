@@ -61,6 +61,7 @@ npm run package        # builds dist/Stash Goblin-darwin-arm64/Stash Goblin.app
 | L | Change the lighting |
 | Cmd+F | Search |
 | Cmd+1, Cmd+2 | Show files as a grid or a list |
+| Cmd+[, Cmd+] | Go back to what was listed before, or forward again |
 | Ctrl+Cmd+S | Hide or show the sidebar |
 | Shift+Cmd+C | Compare files, or go back to one |
 | Cmd+click a file | Add it to the comparison, or take it off |
@@ -78,6 +79,9 @@ sound or step a video by a frame (up and down skip further), and plus and minus 
 The buttons next to the search box sort the files and switch between the grid and a list with full names. In the
 list, clicking Name, Folder or Size sorts by it too, and clicking it again reverses the order. The slider sets the
 thumbnail size. The row under them narrows the files to some formats, and says how many match.
+
+Back and Forward, left of the search box, go through the searches, types and folders you've been at. Each comes back scrolled to
+where it was. Changing the formats isn't a step.
 
 The app opens where you left off: the same window size and place, file type and folder, with the sidebar shown or hidden.
 Drag the sidebar's right edge to make room for long folder names. It stays as wide as you leave it.

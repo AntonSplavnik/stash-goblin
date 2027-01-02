@@ -32,12 +32,15 @@ export const LIGHTINGS = ['Studio', 'Daylight', 'Overcast', 'Sunset', 'Dark room
 export type Lighting = (typeof LIGHTINGS)[number];
 
 /** Commands in the menu bar that the page carries out, the same way as its own buttons do. */
-export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'add-file' | 'close-file' | 'even-widths' | 'sidebar' | 'help' | `light:${Lighting}`;
+export type Command = 'find' | 'grid' | 'list' | 'fit' | 'open' | 'reveal' | 'copy-path' | 'compare' | 'swap-sides' | 'add-file' | 'close-file' | 'even-widths' | 'sidebar' | 'back' | 'forward' | 'help' | `light:${Lighting}`;
 /** What the page is showing, so the menu bar can tick and dim its commands. */
 export interface MenuState {
   list: boolean;
   /** The sidebar is on show. */
   sidebar: boolean;
+  /** There are places to go back or forward to. */
+  back: boolean;
+  forward: boolean;
   /** A file is selected. */
   file: boolean;
   /** The preview can be fitted in view. */

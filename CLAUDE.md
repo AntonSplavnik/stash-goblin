@@ -197,6 +197,14 @@ as a `Command`, and run the same code as its buttons. The page reports what's on
 dims them. The type, folder and open branches of the last session are in localStorage, and the window's place is in
 `settings.json`.
 
+### Getting around (`main.ts`, `ui/trail.ts`)
+
+A `Place` is what's listed: search, type, folder and formats, and how far it's scrolled. `Trail` keeps the visited ones in memory.
+Every change to the query goes through `update()` (one change, from a control), `visit()` (several at once, as one step) or
+`step()` (Back and Forward), never straight to `query`. Formats and sorting aren't steps, and typing in the search box is one until it
+loses the focus. `goal` is the place that's on its way into the list, so a background refresh keeps the scroll position but
+doesn't lose one that was asked for. `Sidebar.show()` marks a type and folder without reporting them.
+
 ### Light and dark
 
 Every colour is a token in the first block of `style.css`, dark in `:root` and light in `:root[data-theme='light']`.

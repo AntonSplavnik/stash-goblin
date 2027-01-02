@@ -4,6 +4,7 @@ import { Grid, LARGEST_CARD, SMALLEST_CARD } from './ui/grid.ts';
 import { Sidebar } from './ui/sidebar.ts';
 import { showHelp } from './ui/tips.ts';
 import { toast } from './ui/toast.ts';
+import { Trail } from './ui/trail.ts';
 import { Viewer } from './ui/viewer.ts';
 import { lightingNow, onLighting, setLighting } from './view/lighting.ts';
 
@@ -95,6 +96,8 @@ function keepVideos(): void {
 // The sidebar has the same button. This one takes its place while the sidebar is hidden.
 const showSidebar = tool('sidebar', 'Show sidebar', () => toggleSidebar(), '⌃⌘S');
 showSidebar.classList.add('show-sidebar');
+const back = tool('previous', 'Back', () => step(-1), '⌘[');
+const forward = tool('chevron', 'Forward', () => step(1), '⌘]');
 const search = h('input', { type: 'search', placeholder: 'Search names and folders', spellcheck: false, aria: { label: 'Search' } });
 // A native menu behind an icon, as Finder's sort button is.
 const sort = h('select', { aria: { label: 'Sort' } });
@@ -149,24 +152,32 @@ const total = h('span', { class: 'total', role: 'status' });
 const chips = h('div', { class: 'chips', role: 'group', aria: { label: 'File formats' } });
 const blank = h('div', { class: 'blank' });
 browser.append(
-  h('div', { class: 'toolbar' }, showSidebar, h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
+  h('div', { class: 'toolbar' }, showSidebar, h('div', { class: 'steps' }, back, forward), h('label', { class: 'search' }, icon('search'), search), sortButton, layout, size),
   h('div', { class: 'filters' }, chips, total),
   h('div', { class: 'results' }, columns, grid.element, blank),
 );
 
 let typing: ReturnType<typeof setTimeout> | undefined;
+/** From starting to type until leaving the search box, which is one step for Back. `stepped` once that step was made. */
+let typed: { stepped: boolean } | null = null;
 search.oninput = () => {
   clearTimeout(typing);
-  typing = setTimeout(() => update({ text: search.value }), SEARCH_DELAY_MS);
+  const mine = (typed ??= { stepped: false });
+  typing = setTimeout(() => {
+    update({ text: search.value }, mine.stepped);
+    mine.stepped = true;
+  }, SEARCH_DELAY_MS);
 };
+search.onblur = () => (typed = null);
 search.onkeydown = (e) => {
   if (e.key === 'ArrowDown' || e.key === 'Enter') {
     e.preventDefault();
     grid.element.focus();
     grid.select(0);
   } else if (e.key === 'Escape') {
+    clearTimeout(typing);
     search.value = '';
-    update({ text: '' });
+    update({ text: '' }, typed?.stepped);
   }
 };
 sort.onchange = () => setSort(sort.value as Sort);
@@ -186,15 +197,72 @@ sidebar.onFolder = (folder) => {
   update({ folder });
 };
 
-function update(change: Partial<Query>): void {
+function update(change: Partial<Query>, instead = false): void {
+  leave();
   Object.assign(query, change);
-  refresh(true);
+  const { text, category, folder, exts } = query;
+  trail.visit({ text, category, folder, exts, top: 0 }, instead);
+  goal = trail.now;
+  refresh();
+}
+
+// ---- back and forward
+
+/** What's listed: a search, a type and a folder. The formats and how far it's scrolled come back with it, but aren't steps of their own. */
+interface Place extends Pick<Query, 'text' | 'category' | 'folder' | 'exts'> {
+  top: number;
+}
+const trail = new Trail<Place>({ ...query, top: 0 }, (a, b) => a.text === b.text && a.category === b.category && a.folder === b.folder);
+/** The place that's on its way into the list. Null once it's there. */
+let goal: Place | null = trail.now;
+
+/** Remembers how far the list is scrolled, for coming back to it. */
+function leave(): void {
+  if (!goal) trail.now.top = grid.top;
+}
+
+/** Lists the place the trail is at now. */
+function arrive(): void {
+  goal = trail.now;
+  const { text, category, folder, exts } = goal;
+  clearTimeout(typing);
+  typed = null;
+  search.value = text;
+  Object.assign(query, { text, category, folder, exts });
+  lastCategory.set(category);
+  lastFolder.set(folder);
+  void sidebar.show(category, folder);
+  refresh();
+}
+
+function step(by: -1 | 1): void {
+  if (!trail.can(by)) return;
+  leave();
+  trail.go(by);
+  arrive();
+}
+
+/** Goes somewhere by more than one change at once, as a single step. */
+function visit(place: Omit<Place, 'top'>): void {
+  leave();
+  trail.visit({ ...place, top: 0 });
+  arrive();
+}
+
+function drawSteps(): void {
+  const pressed = [back, forward].find((b) => b === document.activeElement);
+  back.disabled = !trail.can(-1);
+  forward.disabled = !trail.can(1);
+  // A button that can't be used any more would drop the keyboard's place.
+  if (pressed?.disabled) (pressed === back ? forward : back).focus();
+  tellMenu();
 }
 
 let turn = 0;
 /** The folder the format filter was last checked against. */
 let filteredFolder = query.folder;
-async function refresh(fromTop: boolean): Promise<void> {
+async function refresh(): Promise<void> {
+  drawSteps();
   const mine = ++turn;
   const [result, roots] = await Promise.all([window.stash.query(query), window.stash.roots()]);
   if (mine !== turn) return;
@@ -206,9 +274,11 @@ async function refresh(fromTop: boolean): Promise<void> {
   }
   sidebar.setCounts(result.counts);
   drawChips(result.exts);
-  grid.show(result.ids, fromTop);
   total.textContent = roots.length ? plural(result.ids.length, NOUNS[query.category]) : '';
+  // First, since a list that's hidden has no size to scroll in.
   drawBlank(roots, result);
+  grid.show(result.ids, goal?.top);
+  goal = null;
 }
 
 /** One button per format, as a scope bar: none pressed means every format. A pressed one always shows, even with no files. */
@@ -262,12 +332,7 @@ function drawBlank(roots: Root[], { ids, counts }: QueryResult): void {
   } else {
     const elsewhere = query.category !== 'all' && counts.all > 0;
     const clear = h('button', { class: elsewhere ? 'secondary' : 'primary' }, 'Clear search and filters');
-    clear.onclick = () => {
-      search.value = '';
-      Object.assign(query, { text: '', exts: [] });
-      sidebar.setFolder('');
-      sidebar.setCategory('all');
-    };
+    clear.onclick = () => visit({ text: '', category: 'all', folder: '', exts: [] });
     const noun = `${NOUNS[query.category]}s`;
     const show = h('button', { class: 'primary' }, `Show ${plural(counts.all, 'matching file')}`);
     show.onclick = () => sidebar.setCategory('all');
@@ -315,16 +380,24 @@ window.stash.onRelocated(({ from, to }) => {
   toast(oldName === newName
     ? `“${oldName}” moved to ${tidyPath(to.slice(0, -newName!.length - 1))}. The library moved with it.`
     : `“${oldName}” is now called “${newName}”. The library followed it.`);
-  if (query.folder && inside(query.folder, from)) sidebar.setFolder(to + query.folder.slice(from.length));
+  trail.change((place) => (place.folder && inside(place.folder, from) ? { ...place, folder: to + place.folder.slice(from.length) } : place));
+  if (trail.now.folder !== query.folder) arrive();
   if (viewer.assets.some((asset) => inside(asset.path, from))) viewer.renamed();
 });
 
 window.stash.onChanged(async () => {
-  refresh(false);
+  refresh();
   const roots = await window.stash.roots();
+  forgetPlaces(roots);
   sidebar.refresh(roots);
   noticeMissing(roots);
 });
+
+/** There's no going back to a folder that was taken out of the library. */
+function forgetPlaces(roots: Root[]): void {
+  trail.change((place) => (!place.folder || roots.some((r) => inside(place.folder, r.path)) ? place : null));
+  drawSteps();
+}
 
 // ---- hiding the sidebar
 
@@ -381,7 +454,7 @@ function find(): void {
 /** The menu bar ticks how the files are shown, and dims what there's nothing to use on. */
 function tellMenu(): void {
   void window.stash.setMenu({
-    list: listView.get(), sidebar: sidebarShown.get(), file: !!viewer.asset, fit: viewer.canFit,
+    list: listView.get(), sidebar: sidebarShown.get(), back: trail.can(-1), forward: trail.can(1), file: !!viewer.asset, fit: viewer.canFit,
     lighting: lightingNow(), lit: viewer.isLit, comparing: viewer.isComparing, compare: viewer.canCompare, add: viewer.canAdd, uneven: viewer.isUneven,
   });
 }
@@ -400,6 +473,8 @@ const COMMANDS: Record<Command, () => void> = {
   'close-file': () => viewer.closeFile(),
   'even-widths': () => viewer.evenWidths(),
   sidebar: toggleSidebar,
+  back: () => step(-1),
+  forward: () => step(1),
   help: showHelp,
   ...(Object.fromEntries(LIGHTINGS.map((l) => [`light:${l}`, () => setLighting(l)])) as Record<`light:${Lighting}`, () => void>),
 };
@@ -448,7 +523,8 @@ divider.onkeydown = (e) => {
 window.stash.roots().then((roots) => {
   // The folder from last time may have been moved or taken out of the library since.
   if (query.folder && !roots.some((r) => inside(query.folder, r.path))) sidebar.setFolder('');
-  else refresh(true);
+  else refresh();
+  forgetPlaces(roots);
   sidebar.refresh(roots);
   // Folders that were already missing at launch are shown in the sidebar, without news.
   missing = new Set(roots.filter((r) => r.missing).map((r) => r.path));

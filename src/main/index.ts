@@ -85,7 +85,7 @@ function setAppearance(appearance: Appearance, save = true): void {
   send('theme', theme());
 }
 
-const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, file: false, fit: false, lighting: 'Studio', lit: false, comparing: false, compare: false, add: false, uneven: false };
+const NOTHING_SHOWN: MenuState = { list: false, sidebar: true, back: false, forward: false, file: false, fit: false, lighting: 'Studio', lit: false, comparing: false, compare: false, add: false, uneven: false };
 let menuState = NOTHING_SHOWN;
 
 /** Ticks and dims commands in the menu that's already there, since replacing it would close it under the pointer. */
@@ -98,6 +98,8 @@ function updateMenu(state: MenuState): void {
   };
   for (const id of ['open', 'reveal', 'copy-path'] as const) enable(id, !!window && state.file);
   for (const id of ['find', 'grid', 'list', 'help'] as const) enable(id, !!window);
+  enable('back', !!window && state.back);
+  enable('forward', !!window && state.forward);
   enable('fit', !!window && state.fit);
   enable('compare', !!window && (state.compare || state.comparing));
   for (const id of ['swap-sides', 'close-file'] as const) enable(id, !!window && state.comparing);
@@ -159,6 +161,9 @@ function buildMenu(): void {
       submenu: [
         { ...command('grid', 'As Grid', 'Cmd+1'), type: 'radio' },
         { ...command('list', 'As List', 'Cmd+2'), type: 'radio' },
+        { type: 'separator' },
+        command('back', 'Back', 'Cmd+['),
+        command('forward', 'Forward', 'Cmd+]'),
         { type: 'separator' },
         { ...command('sidebar', 'Hide Sidebar', 'Ctrl+Cmd+S'), id: 'hide-sidebar', acceleratorWorksWhenHidden: false },
         { ...command('sidebar', 'Show Sidebar', 'Ctrl+Cmd+S'), id: 'show-sidebar', acceleratorWorksWhenHidden: false },
@@ -291,9 +296,9 @@ function handle(): void {
   on('undo-spread', () => library.undoSpread());
   on('rescan', rescan);
   on('add-roots', chooseRoots);
-  on('set-menu', ({ list, sidebar, file, fit, lighting, lit, comparing, compare, add, uneven }: MenuState) =>
+  on('set-menu', ({ list, sidebar, back, forward, file, fit, lighting, lit, comparing, compare, add, uneven }: MenuState) =>
     updateMenu({
-      list: !!list, sidebar: !!sidebar, file: !!file, fit: !!fit, lighting: LIGHTINGS.includes(lighting) ? lighting : 'Studio', lit: !!lit,
+      list: !!list, sidebar: !!sidebar, back: !!back, forward: !!forward, file: !!file, fit: !!fit, lighting: LIGHTINGS.includes(lighting) ? lighting : 'Studio', lit: !!lit,
       comparing: !!comparing, compare: !!compare, add: !!add, uneven: !!uneven,
     }));
   // Takes a path, but only one of the library's own folders that can't be found.

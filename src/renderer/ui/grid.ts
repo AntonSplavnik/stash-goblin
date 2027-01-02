@@ -84,15 +84,23 @@ export class Grid {
     return this.list;
   }
 
-  /** Shows a new list. The selection stays on the same asset if it's still there. */
-  show(ids: number[], resetScroll: boolean): void {
+  /** The first file in view, counted from the start. It says where the list is scrolled to, whatever size the files have. */
+  get top(): number {
+    return Math.round(this.element.scrollTop / this.rowHeight) * this.columns;
+  }
+
+  /** Shows a new list, scrolled to `top` if that's given. The selection stays on the same asset if it's still there. */
+  show(ids: number[], top?: number): void {
     this.ids = ids;
     this.assets.clear();
     // A file may need a new thumbnail even though it's the same file as before.
     this.lastWanted = '';
     this.selected = this.selectedId ? ids.indexOf(this.selectedId) : -1;
-    if (resetScroll) this.element.scrollTop = 0;
+    if (top !== undefined) this.element.scrollTop = 0;
     this.layout();
+    if (!top) return;
+    this.element.scrollTop = Math.floor(top / this.columns) * this.rowHeight;
+    this.draw();
   }
 
   select(index: number): void {

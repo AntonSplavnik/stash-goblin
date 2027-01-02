@@ -182,6 +182,7 @@ nav .row[data-kind='video'] .icon { color: var(--video); }
 .toolbar { min-height: 52px; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; padding: 12px 12px 8px 16px; -webkit-app-region: drag; }
 .toolbar > * { -webkit-app-region: no-drag; }
 .toolbar .search { margin-right: 4px; }
+.steps { flex: none; display: flex; margin-left: -6px; }
 .toolbar input[type='range'] { width: 84px; margin-left: 4px; }
 .search { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: var(--radius); background: var(--raised); color: var(--faint); }
 .search:focus-within { outline: 2px solid var(--accent-mark); outline-offset: -1px; }
